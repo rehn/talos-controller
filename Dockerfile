@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 #
 # Single image: the Next.js UI is exported to static files and embedded in the
-# Go binary. Runtime image is distroless (~25 MB), ideal for a Raspberry Pi.
+# Go binary. Runtime image is distroless; talosctl is bundled for Kubernetes
+# upgrades (`talosctl upgrade-k8s`), which makes up most of the image size.
 #
 # Build on the Pi:            docker compose build
 # Cross-build from a laptop:  docker buildx build --platform linux/arm64 -t talos-controller --load .
@@ -34,13 +35,28 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/talos-controller . \
     && mkdir -p /out/data
 
+# ---------- talosctl ----------
+# Should be at least the Talos version running in the cluster, since
+# upgrade-k8s only knows the Kubernetes versions supported up to its release.
+FROM --platform=$BUILDPLATFORM alpine:3.22 AS talosctl
+ARG TARGETARCH
+ARG TALOSCTL_VERSION=v1.14.5
+WORKDIR /dl
+RUN base=https://github.com/siderolabs/talos/releases/download/${TALOSCTL_VERSION} \
+    && wget -q "$base/sha256sum.txt" \
+    && wget -q "$base/talosctl-linux-${TARGETARCH}" \
+    && grep " talosctl-linux-${TARGETARCH}\$" sha256sum.txt | sha256sum -c - \
+    && install -D -m 0755 "talosctl-linux-${TARGETARCH}" /out/talosctl
+
 # ---------- runtime ----------
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/talos-controller /talos-controller
+COPY --from=talosctl /out/talosctl /usr/local/bin/talosctl
 COPY --from=build --chown=65532:65532 /out/data /data
 ENV LISTEN_ADDR=:8080 \
     TALOSCONFIG=/config/talosconfig \
     KUBECONFIG=/config/kubeconfig \
+    TALOSCTL=/usr/local/bin/talosctl \
     DATA_DIR=/data
 EXPOSE 8080
 VOLUME ["/data"]

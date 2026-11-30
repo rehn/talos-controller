@@ -3,7 +3,7 @@
 # Talos Controller
 
 A small self-hosted web app for supervising and maintaining a [Talos Linux](https://www.talos.dev) cluster.
-Go backend, Next.js frontend, shipped as **one ~25 MB Docker image** that runs comfortably on a Raspberry Pi (arm64).
+Go backend, Next.js frontend, shipped as **one Docker image** that runs comfortably on a Raspberry Pi (arm64). The app itself is ~25 MB; the bundled `talosctl` (used for Kubernetes upgrades) adds ~110 MB (~30 MB compressed).
 
 **Documentation:** see [docs/](docs/README.md) for installation and how to use every page.
 
@@ -22,7 +22,7 @@ Go backend, Next.js frontend, shipped as **one ~25 MB Docker image** that runs c
 | **Jobs** | Background jobs (upgrades, reboots) with live logs, cancel, and persisted history |
 | **Settings** | Upload/paste the talosconfig, pick a context, override endpoints and nodes, optional kubeconfig, test the connection. The app starts without any config and sends you here first |
 
-Kubernetes upgrades are shown as a ready-to-run `talosctl upgrade-k8s` command (with `--dry-run`) rather than executed from the UI. That flow touches every control plane component and bootstrap manifest, and `talosctl` handles it best.
+Kubernetes upgrades run the bundled `talosctl upgrade-k8s` as a background job (dry run first, then the real upgrade). That flow touches every control plane component, the kubelets and the bootstrap manifests, so the app uses `talosctl`'s own implementation instead of reimplementing it.
 
 ## Architecture
 
@@ -91,6 +91,7 @@ docker save talos-controller:latest | ssh pi docker load
 | `KUBECONFIG` | `/config/kubeconfig` | optional, the UI upload takes precedence |
 | `DATA_DIR` | `/data` | settings, uploaded configs, job history |
 | `GITHUB_TOKEN` | – | optional, raises the GitHub API rate limit |
+| `TALOSCTL` | `/usr/local/bin/talosctl` in the image, else `talosctl` from `PATH` | used for Kubernetes upgrades |
 | `LISTEN_ADDR` | `:8080` | |
 | `DEBUG` | – | verbose logging |
 

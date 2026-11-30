@@ -228,6 +228,8 @@ export interface UpgradeInfo {
   releasesFetchedAt: string;
   notes: string[];
   controlPlaneIp: string;
+  talosctlVersion?: string;
+  talosctlError?: string;
 }
 
 export interface JobLine {

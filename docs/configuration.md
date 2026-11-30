@@ -15,6 +15,7 @@
 | `TALOS_CONTEXT` | – | Not needed when you choose the context on Settings |
 | `DATA_DIR` | `/data` | Where settings, uploaded configs and job history are stored |
 | `GITHUB_TOKEN` | – | Optional. Raises the GitHub API rate limit used for release checks |
+| `TALOSCTL` | `/usr/local/bin/talosctl` in the image, else `talosctl` from `PATH` | talosctl binary used for Kubernetes upgrades. The image bundles one; build with `--build-arg TALOSCTL_VERSION=vX.Y.Z` to change it |
 | `LISTEN_ADDR` | `:8080` | Address the web server listens on |
 | `DEBUG` | – | Any value enables debug logging |
 
