@@ -30,6 +30,33 @@ func TestReplaceTag(t *testing.T) {
 	}
 }
 
+func TestInstallerRepo(t *testing.T) {
+	const (
+		rpi   = "ee21ef4a5ef808a9b7484cc0dda0f25075021691c8c09a276591eedb638ea1f9"
+		other = "376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba"
+	)
+
+	cases := []struct {
+		name    string
+		current string
+		s       *SchematicInfo
+		want    string
+	}{
+		{"no schematic keeps config", "registry.local:5000/talos/installer:v1.13.0", nil, "registry.local:5000/talos/installer"},
+		{"no schematic no config", "", nil, ""},
+		{"generic ghcr image uses running schematic", "ghcr.io/siderolabs/installer:v1.13.0", &SchematicInfo{ID: rpi}, "factory.talos.dev/metal-installer/" + rpi},
+		{"empty config uses running schematic", "", &SchematicInfo{ID: rpi, Factory: "factory.talos.dev"}, "factory.talos.dev/metal-installer/" + rpi},
+		{"factory config keeps kind, takes running schematic", "factory.talos.dev/installer/" + other + ":v1.13.0", &SchematicInfo{ID: rpi}, "factory.talos.dev/installer/" + rpi},
+		{"self-hosted factory keeps host", "factory.local:8080/metal-installer/" + other + ":v1.13.0", &SchematicInfo{ID: rpi, Factory: "factory.talos.dev"}, "factory.local:8080/metal-installer/" + rpi},
+		{"self-hosted factory from node", "ghcr.io/siderolabs/installer:v1.13.0", &SchematicInfo{ID: rpi, Factory: "factory.local:8080"}, "factory.local:8080/metal-installer/" + rpi},
+	}
+	for _, tc := range cases {
+		if got := InstallerRepo(tc.current, tc.s); got != tc.want {
+			t.Errorf("%s: InstallerRepo(%q) = %q, want %q", tc.name, tc.current, got, tc.want)
+		}
+	}
+}
+
 func TestValidatePatch(t *testing.T) {
 	if err := ValidatePatch("machine:\n  time:\n    servers: [pool.ntp.org]\n"); err != nil {
 		t.Fatalf("valid strategic patch rejected: %v", err)

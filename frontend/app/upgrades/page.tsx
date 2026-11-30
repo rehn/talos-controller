@@ -70,7 +70,7 @@ function Upgrades() {
     const rest = nodes.filter((n) => n.role !== "controlplane");
     return [...cps, ...rest].map((n) => ({
       node: n,
-      image: overrides[n.name] || withTag(n.installImage, version),
+      image: overrides[n.name] || withTag(n.installerRepo || n.installImage, version),
       upToDate: n.talosVersion === version,
     }));
   }, [d, version, selected, overrides]);
@@ -179,7 +179,7 @@ function Upgrades() {
                 </thead>
                 <tbody>
                   {d.nodes.map((n) => {
-                    const img = overrides[n.name] ?? withTag(n.installImage, version);
+                    const img = overrides[n.name] ?? withTag(n.installerRepo || n.installImage, version);
                     return (
                       <tr key={n.name}>
                         <td>
@@ -215,6 +215,11 @@ function Upgrades() {
                             onChange={(e) => setOverrides({ ...overrides, [n.name]: e.target.value })}
                           />
                           <div className="faint small">current: {n.installImage || "unknown"}</div>
+                          {n.schematic ? (
+                            <div className="faint small mono" title={n.schematic}>
+                              schematic: {n.schematic.slice(0, 12)}…
+                            </div>
+                          ) : null}
                         </td>
                       </tr>
                     );

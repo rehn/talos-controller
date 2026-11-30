@@ -211,6 +211,8 @@ export interface UpgradeNode {
   talosVersion: string;
   kubeletVersion: string;
   installImage: string;
+  installerRepo: string;
+  schematic?: string;
   arch: string;
 }
 
