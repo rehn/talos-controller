@@ -98,6 +98,7 @@ func run() error {
 
 	srv.Version = version
 	srv.Talosctl = talosctl.New(cfg.TalosctlPath)
+	srv.KubeWrite = cfg.KubeWrite
 
 	httpSrv := &http.Server{
 		Addr:              cfg.ListenAddr,

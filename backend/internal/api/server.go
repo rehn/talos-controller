@@ -27,6 +27,8 @@ type Server struct {
 	Version string
 	// Talosctl runs the bundled talosctl (Kubernetes upgrades).
 	Talosctl *talosctl.Runner
+	// KubeWrite enables delete/edit/scale/restart/exec in the Kubernetes browser.
+	KubeWrite bool
 
 	settings *settings.Store
 	auth     *auth.Auth
@@ -86,6 +88,13 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/k8s/configmaps", s.handleKubeConfigMaps)
 	api.HandleFunc("GET /api/k8s/configmaps/{ns}/{name}", s.handleKubeConfigMap)
 	api.HandleFunc("GET /api/k8s/secrets", s.handleKubeSecrets)
+	api.HandleFunc("GET /api/k8s/capabilities", s.handleKubeCapabilities)
+	api.HandleFunc("GET /api/k8s/yaml/{kind}/{ns}/{name}", s.handleKubeYAMLGet())
+	api.HandleFunc("PUT /api/k8s/yaml/{kind}/{ns}/{name}", s.handleKubeYAMLPut())
+	api.HandleFunc("DELETE /api/k8s/resource/{kind}/{ns}/{name}", s.handleKubeDelete())
+	api.HandleFunc("POST /api/k8s/deployments/{ns}/{name}/scale", s.handleKubeScale())
+	api.HandleFunc("POST /api/k8s/deployments/{ns}/{name}/restart", s.handleKubeRestart())
+	api.HandleFunc("GET /api/k8s/pods/{ns}/{name}/exec", s.handleKubeExec)
 	api.HandleFunc("POST /api/config/patch", s.handlePatch)
 	api.HandleFunc("POST /api/config/rollout", s.handleRollout)
 	api.HandleFunc("GET /api/drift", s.handleDrift)
