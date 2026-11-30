@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -483,6 +484,8 @@ type upgradeNode struct {
 	TalosVersion   string `json:"talosVersion"`
 	KubeletVersion string `json:"kubeletVersion"`
 	InstallImage   string `json:"installImage"`
+	InstallerRepo  string `json:"installerRepo"`
+	Schematic      string `json:"schematic,omitempty"`
 	Arch           string `json:"arch"`
 }
 
@@ -542,13 +545,22 @@ func (s *Server) handleUpgrades(w http.ResponseWriter, r *http.Request) {
 		go func(idx int, ip string) {
 			defer wg.Done()
 
-			cfg, err := c.MachineConfig(ctx, ip, false)
+			current := ""
+			if cfg, err := c.MachineConfig(ctx, ip, false); err == nil {
+				current = cfg.InstallImage
+			}
+
+			schematic, err := c.Schematic(ctx, ip)
 			if err != nil {
-				return
+				slog.Warn("reading image factory schematic", "node", ip, "err", err)
 			}
 
 			mu.Lock()
-			info.Nodes[idx].InstallImage = cfg.InstallImage
+			info.Nodes[idx].InstallImage = current
+			info.Nodes[idx].InstallerRepo = cluster.InstallerRepo(current, schematic)
+			if schematic != nil {
+				info.Nodes[idx].Schematic = schematic.ID
+			}
 			mu.Unlock()
 		}(idx, n.IP)
 	}
@@ -597,7 +609,7 @@ func (s *Server) handleUpgrades(w http.ResponseWriter, r *http.Request) {
 
 	info.Notes = append(info.Notes,
 		"Upgrade Talos first, then Kubernetes. Check the Talos support matrix before moving to a new Kubernetes minor.",
-		"Each node keeps its own installer image (schematic/extensions); only the tag is changed.")
+		"Each node keeps its own installer image; only the tag is changed. Nodes booted from Image Factory use the schematic they are running (overlays and extensions carry over).")
 
 	writeJSON(w, http.StatusOK, info)
 }
@@ -721,13 +733,19 @@ func (s *Server) handleTalosUpgrade(w http.ResponseWriter, r *http.Request) {
 
 		image := body.Images[name]
 		if image == "" {
-			current := "ghcr.io/siderolabs/installer"
-
-			if cfg, err := c.MachineConfig(ctx, n.IP, false); err == nil && cfg.InstallImage != "" {
+			current := ""
+			if cfg, err := c.MachineConfig(ctx, n.IP, false); err == nil {
 				current = cfg.InstallImage
 			}
 
-			image = cluster.ReplaceTag(current, body.Version)
+			schematic, _ := c.Schematic(ctx, n.IP)
+
+			repo := cluster.InstallerRepo(current, schematic)
+			if repo == "" {
+				repo = "ghcr.io/siderolabs/installer"
+			}
+
+			image = cluster.ReplaceTag(repo, body.Version)
 		}
 
 		plan = append(plan, cluster.UpgradeStep{Node: *n, Image: image})

@@ -18,7 +18,7 @@ Upgrade Talos first, then Kubernetes.
 
 1. Pick the **Target** version.
 2. Select the nodes. Unreachable nodes can't be selected. Nodes already on the target show **up to date**.
-3. Check the **installer image** per node. Each node keeps its own image (for example an Image Factory URL with your schematic and extensions); only the tag is replaced. Edit the field to use a different image for a node.
+3. Check the **installer image** per node. Each node keeps its own image; only the tag is replaced. Nodes booted from Image Factory get a factory installer with the **schematic they are running** (shown under the field), so overlays such as the Raspberry Pi firmware and extensions carry over, even if the machine config still points at `ghcr.io/siderolabs/installer` (no longer published since Talos 1.14). Edit the field to use a different image for a node.
 4. Choose options, click **Upgrade N nodes**, type the version to confirm.
 
 You are taken to the [job](jobs.md) that runs the upgrade.

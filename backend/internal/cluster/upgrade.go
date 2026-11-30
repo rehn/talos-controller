@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -37,6 +38,11 @@ func ImageTag(image string) string {
 
 // ReplaceTag swaps the tag on an image reference.
 func ReplaceTag(image, tag string) string {
+	return imageRepo(image) + ":" + tag
+}
+
+// imageRepo strips the tag and digest from an image reference.
+func imageRepo(image string) string {
 	if i := strings.Index(image, "@"); i >= 0 {
 		image = image[:i]
 	}
@@ -48,7 +54,48 @@ func ReplaceTag(image, tag string) string {
 		image = image[:colon]
 	}
 
-	return image + ":" + tag
+	return image
+}
+
+// DefaultImageFactory is the public Image Factory registry.
+const DefaultImageFactory = "factory.talos.dev"
+
+// SchematicInfo identifies the Image Factory schematic a node booted from.
+type SchematicInfo struct {
+	ID      string `json:"id"`
+	Factory string `json:"factory"`
+}
+
+var factoryInstallerRe = regexp.MustCompile(`^([^/]+)/([a-z0-9-]*installer)/[0-9a-f]{64}$`)
+
+// InstallerRepo returns the installer image, without tag, to upgrade a node with.
+//
+// For nodes booted from Image Factory the schematic the node actually runs wins
+// over the configured install image: the machine config is often left at the
+// generic ghcr.io/siderolabs/installer (no longer published since Talos 1.14),
+// which would also drop overlays such as the Raspberry Pi firmware and any
+// extensions. The configured factory host and installer kind are kept when the
+// config already points at a factory installer.
+func InstallerRepo(current string, s *SchematicInfo) string {
+	repo := ""
+	if current != "" {
+		repo = imageRepo(current)
+	}
+
+	if s == nil || s.ID == "" {
+		return repo
+	}
+
+	if m := factoryInstallerRe.FindStringSubmatch(repo); m != nil {
+		return m[1] + "/" + m[2] + "/" + s.ID
+	}
+
+	factory := s.Factory
+	if factory == "" {
+		factory = DefaultImageFactory
+	}
+
+	return factory + "/metal-installer/" + s.ID
 }
 
 // UpgradeStep is one node in a rolling upgrade plan.

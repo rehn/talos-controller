@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -15,7 +16,9 @@ import (
 	machineapi "github.com/siderolabs/talos/pkg/machinery/api/machine"
 	"github.com/siderolabs/talos/pkg/machinery/client"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
+	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/config"
+	"github.com/siderolabs/talos/pkg/machinery/resources/runtime"
 	"google.golang.org/protobuf/types/known/emptypb"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -461,6 +464,40 @@ func (c *Cluster) MachineConfig(ctx context.Context, node string, withYAML bool)
 	}
 
 	return info, nil
+}
+
+// Schematic returns the Image Factory schematic the node booted from, or nil if
+// the node was not built by Image Factory.
+func (c *Cluster) Schematic(ctx context.Context, node string) (*SchematicInfo, error) {
+	cctx, cancel := nodeCtx(ctx, node, 10*time.Second)
+	defer cancel()
+
+	if r, err := safe.StateGetByID[*runtime.ImageFactorySchematic](cctx, c.talos.COSI, runtime.ImageFactorySchematicID); err == nil && r.TypedSpec().SchematicID != "" {
+		return &SchematicInfo{ID: r.TypedSpec().SchematicID, Factory: factoryHost(r.TypedSpec().APIURL)}, nil
+	}
+
+	// Older Talos versions only expose the schematic as a virtual extension.
+	exts, err := safe.StateListAll[*runtime.ExtensionStatus](cctx, c.talos.COSI)
+	if err != nil {
+		return nil, err
+	}
+
+	ext, ok := exts.Find(func(e *runtime.ExtensionStatus) bool {
+		return e.TypedSpec().Metadata.Name == constants.ImageFactorySchematicExtensionName
+	})
+	if !ok || ext.TypedSpec().Metadata.Version == "" {
+		return nil, nil
+	}
+
+	return &SchematicInfo{ID: ext.TypedSpec().Metadata.Version, Factory: DefaultImageFactory}, nil
+}
+
+func factoryHost(apiURL string) string {
+	if u, err := url.Parse(apiURL); err == nil && u.Host != "" {
+		return u.Host
+	}
+
+	return DefaultImageFactory
 }
 
 // upgradeRaw calls the Talos upgrade API on one node.
