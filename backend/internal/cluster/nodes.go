@@ -465,7 +465,9 @@ func (c *Cluster) MachineConfig(ctx context.Context, node string, withYAML bool)
 
 // upgradeRaw calls the Talos upgrade API on one node.
 func (c *Cluster) upgradeRaw(ctx context.Context, node, image string, stage, force bool) error {
-	cctx, cancel := nodeCtx(ctx, node, 2*time.Minute)
+	// The node pulls and validates the installer image before it answers, so a
+	// slow registry pull easily exceeds a couple of minutes; cancelling aborts the pull.
+	cctx, cancel := nodeCtx(ctx, node, 15*time.Minute)
 	defer cancel()
 
 	//nolint:staticcheck // the legacy Upgrade API performs install+reboot and works on all Talos versions.

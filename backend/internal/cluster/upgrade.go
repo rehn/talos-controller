@@ -126,6 +126,7 @@ func (c *Cluster) upgradeOne(ctx context.Context, n Node, image string, opts Upg
 	}
 
 	log("current version %s, upgrading to %s", current, image)
+	log("node is pulling the installer image, this can take a few minutes")
 
 	if err := c.upgradeRaw(ctx, n.IP, image, opts.Stage, opts.Force); err != nil {
 		return fmt.Errorf("upgrade API call: %w", err)
