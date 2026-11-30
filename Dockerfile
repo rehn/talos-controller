@@ -23,10 +23,9 @@ ARG TARGETARCH
 ENV GOTOOLCHAIN=auto CGO_ENABLED=0
 WORKDIR /src
 COPY backend/ ./
-# go.sum is generated on first build if it is missing.
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    go mod tidy && go mod download
+    go mod download
 COPY --from=ui /ui/out ./web/dist
 # Declared late so a new version doesn't invalidate the module cache layers.
 ARG VERSION=dev

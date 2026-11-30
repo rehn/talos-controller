@@ -158,7 +158,7 @@ make test                      # Go
 cd frontend && npm test        # UI helpers (node --test, Node 22.18+)
 ```
 
-After the first successful `go mod tidy` (the Docker build does this), commit `backend/go.sum` and `frontend/package-lock.json` for reproducible builds.
+Commit `frontend/package-lock.json` after the first `npm install` for reproducible builds.
 
 ## Ideas for next steps
 

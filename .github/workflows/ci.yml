@@ -32,15 +32,12 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.mod
+          cache-dependency-path: backend/go.sum
 
-      - name: Resolve modules
+      - name: Download and verify modules
         run: |
-          if [ ! -f go.sum ]; then
-            echo "::warning::backend/go.sum is not committed; running go mod tidy"
-            go mod tidy
-          fi
           go mod download
+          go mod verify
 
       - name: gofmt
         run: |
