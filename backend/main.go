@@ -20,6 +20,7 @@ import (
 	"github.com/lars/talos-controller/internal/jobs"
 	"github.com/lars/talos-controller/internal/releases"
 	"github.com/lars/talos-controller/internal/settings"
+	"github.com/lars/talos-controller/internal/talosctl"
 )
 
 // version is set at build time: -ldflags "-X main.version=v1.2.3".
@@ -96,6 +97,7 @@ func run() error {
 	defer srv.Close()
 
 	srv.Version = version
+	srv.Talosctl = talosctl.New(cfg.TalosctlPath)
 
 	httpSrv := &http.Server{
 		Addr:              cfg.ListenAddr,

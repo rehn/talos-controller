@@ -49,11 +49,26 @@ Only one upgrade or config rollout can run at a time.
 
 ## Kubernetes upgrades
 
-Kubernetes upgrades touch every control plane component, the kubelets and bootstrap manifests, so they are done with `talosctl`. The Kubernetes card shows the target version (the one shipped with the selected Talos release, or the latest upstream release) and the commands to run from a machine with `talosctl`:
+Kubernetes upgrades touch every control plane component, the kubelets and the bootstrap manifests. The app runs the `talosctl` bundled in the image (`talosctl upgrade-k8s`) as a background job, so the behaviour is exactly the same as running it yourself.
+
+1. Upgrade Talos first.
+2. In the **Kubernetes** card, pick the target version. The default is the one shipped with the selected Talos release, otherwise the latest upstream release.
+3. Click **Dry run**. The job log shows the upgrade path and what would change. Nothing is modified.
+4. Click **Upgrade Kubernetes** and type the version to confirm.
+
+The job runs against the first reachable control plane node and uses the same talosconfig, context and endpoint overrides as the rest of the app:
 
 ```bash
-talosctl --nodes <control-plane-ip> upgrade-k8s --to 1.35.1 --dry-run
-talosctl --nodes <control-plane-ip> upgrade-k8s --to 1.35.1
+talosctl --talosconfig <file> [--context <ctx>] [--endpoints <eps>] --nodes <control-plane-ip> upgrade-k8s --to 1.35.1 [--dry-run]
 ```
 
-Click **Copy** to copy them. Check the Talos support matrix before moving to a new Kubernetes minor version.
+`talosctl` updates the API server, controller manager and scheduler one control plane node at a time, then kube-proxy, then the kubelet on every node, and finally syncs the bootstrap manifests. Its output is streamed to the job log.
+
+Things to know:
+
+- Only one upgrade or rollout runs at a time, including dry runs.
+- Cancelling the job stops `talosctl` mid-way and leaves the cluster partially upgraded. Run the upgrade again to finish it.
+- The bundled `talosctl` only knows the Kubernetes versions that were supported when it was released. Keep it at or above the Talos version in your cluster (build with `--build-arg TALOSCTL_VERSION=vX.Y.Z`). The card shows which version is bundled.
+- If `talosctl` is missing (e.g. when running the backend outside Docker without it on `PATH`), the card falls back to showing the commands to copy.
+
+Check the Talos support matrix before moving to a new Kubernetes minor version.

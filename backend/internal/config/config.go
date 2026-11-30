@@ -17,6 +17,7 @@ type Config struct {
 	TalosConfigPath string
 	TalosContext    string
 	KubeconfigPath  string
+	TalosctlPath    string
 
 	AdminUser           string
 	AdminPassword       string
@@ -39,6 +40,7 @@ func Load() *Config {
 		TalosConfigPath:     env("TALOSCONFIG", "/config/talosconfig"),
 		TalosContext:        os.Getenv("TALOS_CONTEXT"),
 		KubeconfigPath:      env("KUBECONFIG", "/config/kubeconfig"),
+		TalosctlPath:        env("TALOSCTL", "talosctl"),
 		AdminUser:           env("ADMIN_USER", "admin"),
 		AdminPassword:       os.Getenv("ADMIN_PASSWORD"),
 		AdminPasswordBcrypt: os.Getenv("ADMIN_PASSWORD_BCRYPT"),

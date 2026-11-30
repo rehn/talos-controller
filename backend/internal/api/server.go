@@ -18,12 +18,15 @@ import (
 	"github.com/lars/talos-controller/internal/jobs"
 	"github.com/lars/talos-controller/internal/releases"
 	"github.com/lars/talos-controller/internal/settings"
+	"github.com/lars/talos-controller/internal/talosctl"
 )
 
 // Server wires handlers together.
 type Server struct {
 	// Version is the build version shown in the UI.
 	Version string
+	// Talosctl runs the bundled talosctl (Kubernetes upgrades).
+	Talosctl *talosctl.Runner
 
 	settings *settings.Store
 	auth     *auth.Auth
@@ -88,6 +91,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/drift", s.handleDrift)
 	api.HandleFunc("GET /api/upgrades", s.handleUpgrades)
 	api.HandleFunc("POST /api/upgrades/talos", s.handleTalosUpgrade)
+	api.HandleFunc("POST /api/upgrades/kubernetes", s.handleKubernetesUpgrade)
 	api.HandleFunc("GET /api/jobs", s.handleJobs)
 	api.HandleFunc("GET /api/jobs/{id}", s.handleJob)
 	api.HandleFunc("POST /api/jobs/{id}/cancel", s.handleJobCancel)

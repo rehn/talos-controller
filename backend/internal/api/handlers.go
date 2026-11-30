@@ -501,6 +501,8 @@ type upgradeInfo struct {
 	ReleasesFetchedAt  time.Time          `json:"releasesFetchedAt"`
 	Notes              []string           `json:"notes"`
 	ControlPlaneIP     string             `json:"controlPlaneIp"`
+	TalosctlVersion    string             `json:"talosctlVersion,omitempty"`
+	TalosctlError      string             `json:"talosctlError,omitempty"`
 }
 
 func (s *Server) handleUpgrades(w http.ResponseWriter, r *http.Request) {
@@ -605,6 +607,14 @@ func (s *Server) handleUpgrades(w http.ResponseWriter, r *http.Request) {
 		info.Notes = append(info.Notes, fmt.Sprintf(
 			"Talos should be upgraded one minor release at a time. Recommended next step: %s, then continue to %s.",
 			info.RecommendedTalos.Version, info.LatestTalos.Version))
+	}
+
+	if s.Talosctl == nil {
+		info.TalosctlError = "talosctl is not configured"
+	} else if v, err := s.Talosctl.Version(ctx); err != nil {
+		info.TalosctlError = err.Error()
+	} else {
+		info.TalosctlVersion = v
 	}
 
 	info.Notes = append(info.Notes,

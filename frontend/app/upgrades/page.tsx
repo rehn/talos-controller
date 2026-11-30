@@ -50,6 +50,8 @@ function Upgrades() {
   const [continueOnError, setContinueOnError] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [k8sPick, setK8sPick] = useState("");
+  const [k8sConfirm, setK8sConfirm] = useState<"dry" | "real" | null>(null);
 
   // Initialise selection + version once data arrives.
   useEffect(() => {
@@ -77,7 +79,10 @@ function Upgrades() {
 
   const latestK8s = d?.latestKubernetes?.version;
   const targetRelease = d?.talosReleases.find((r) => r.version === version);
-  const k8sTarget = targetRelease?.defaultKubernetes || latestK8s || "";
+  const k8sTarget = k8sPick || targetRelease?.defaultKubernetes || latestK8s || "";
+  const k8sOptions = Array.from(
+    new Set([targetRelease?.defaultKubernetes, ...(d?.kubernetesReleases.map((r) => r.version) ?? []), k8sTarget].filter(Boolean)),
+  ) as string[];
   const k8sCmd = d?.controlPlaneIp
     ? `talosctl --nodes ${d.controlPlaneIp} upgrade-k8s --to ${k8sTarget.replace(/^v/, "")}`
     : "";
@@ -281,25 +286,58 @@ function Upgrades() {
               </div>
               <div className="muted small">
                 Kubernetes upgrades update control plane static pods, kubelets and bootstrap manifests across the whole
-                cluster. Run them after Talos is upgraded, from a machine with <code>talosctl</code>:
+                cluster. Run them after Talos is upgraded. The upgrade runs <code>talosctl upgrade-k8s</code> against{" "}
+                <code>{d.controlPlaneIp || "a control plane node"}</code>; start with a dry run.
               </div>
-              {k8sCmd ? (
-                <div className="row">
-                  <pre className="log" style={{ flex: 1, margin: 0 }}>
-                    {k8sCmd + " --dry-run\n" + k8sCmd}
-                  </pre>
+              {d.talosctlVersion ? (
+                <div className="row wrap" style={{ gap: 12 }}>
+                  <span className="muted small">Target</span>
+                  <select value={k8sTarget} onChange={(e) => setK8sPick(e.target.value)} style={{ width: 160 }}>
+                    {k8sOptions.map((v) => (
+                      <option key={v} value={v}>
+                        {v}
+                        {v === targetRelease?.defaultKubernetes ? ` — ships with Talos ${version}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="faint small">talosctl {d.talosctlVersion}</span>
+                  <span className="spacer" />
+                  <button className="btn" disabled={!k8sTarget || !d.controlPlaneIp} onClick={() => setK8sConfirm("dry")}>
+                    Dry run
+                  </button>
                   <button
-                    className="btn btn-sm"
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(k8sCmd);
-                      setCopied(true);
-                      setTimeout(() => setCopied(false), 1500);
-                    }}
+                    className="btn btn-primary"
+                    disabled={!k8sTarget || !d.controlPlaneIp}
+                    onClick={() => setK8sConfirm("real")}
                   >
-                    {copied ? "Copied" : "Copy"}
+                    Upgrade Kubernetes
                   </button>
                 </div>
-              ) : null}
+              ) : (
+                <>
+                  <div className="warn-box">
+                    talosctl is not available in this container, so the upgrade cannot be started from here
+                    {d.talosctlError ? `: ${d.talosctlError}` : "."} Run it from a machine with <code>talosctl</code>:
+                  </div>
+                  {k8sCmd ? (
+                    <div className="row">
+                      <pre className="log" style={{ flex: 1, margin: 0 }}>
+                        {k8sCmd + " --dry-run\n" + k8sCmd}
+                      </pre>
+                      <button
+                        className="btn btn-sm"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(k8sCmd);
+                          setCopied(true);
+                          setTimeout(() => setCopied(false), 1500);
+                        }}
+                      >
+                        {copied ? "Copied" : "Copy"}
+                      </button>
+                    </div>
+                  ) : null}
+                </>
+              )}
             </div>
           </div>
 
@@ -367,6 +405,35 @@ function Upgrades() {
             </li>
           ))}
         </ol>
+      </Confirm>
+
+      <Confirm
+        open={k8sConfirm !== null}
+        title={
+          k8sConfirm === "dry"
+            ? `Dry run Kubernetes upgrade to ${k8sTarget}?`
+            : `Upgrade Kubernetes from ${d?.kubernetesVersion || "?"} to ${k8sTarget}?`
+        }
+        confirmLabel={k8sConfirm === "dry" ? "Start dry run" : "Start Kubernetes upgrade"}
+        typeToConfirm={k8sConfirm === "real" ? k8sTarget : undefined}
+        onClose={() => setK8sConfirm(null)}
+        onConfirm={async () => {
+          const job = await api.post<Job>("/upgrades/kubernetes", {
+            version: k8sTarget,
+            dryRun: k8sConfirm === "dry",
+          });
+          router.push(`/jobs/?id=${job.id}`);
+        }}
+      >
+        {k8sConfirm === "dry" ? (
+          <p>Checks the upgrade path and shows what would change. Nothing in the cluster is modified.</p>
+        ) : (
+          <p>
+            Control plane components are updated one node at a time, then kubelets on every node, then the bootstrap
+            manifests are synced. Workloads keep running, but the API server restarts on each control plane node.
+            Cancelling the job mid-way leaves the cluster partially upgraded; run the upgrade again to finish it.
+          </p>
+        )}
       </Confirm>
     </>
   );
