@@ -28,6 +28,9 @@ type Config struct {
 
 	DataDir string
 
+	// KubeWrite enables delete/edit/scale/restart/exec in the Kubernetes browser.
+	KubeWrite bool
+
 	// GitHubToken is optional and only used to raise the GitHub API rate limit
 	// when checking for new Talos releases.
 	GitHubToken string
@@ -47,6 +50,7 @@ func Load() *Config {
 		SessionTTL:          envDuration("SESSION_TTL", 12*time.Hour),
 		CookieSecure:        envBool("COOKIE_SECURE", false),
 		DataDir:             env("DATA_DIR", "/data"),
+		KubeWrite:           envBool("K8S_WRITE", false),
 		GitHubToken:         os.Getenv("GITHUB_TOKEN"),
 	}
 

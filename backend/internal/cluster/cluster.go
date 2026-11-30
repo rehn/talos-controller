@@ -28,6 +28,7 @@ type Cluster struct {
 
 	kubeMu  sync.Mutex
 	kube    kubernetes.Interface
+	kubeCfg *rest.Config
 	kubeAt  time.Time
 	kubeErr error
 }
@@ -228,8 +229,25 @@ func (c *Cluster) Kube(ctx context.Context) (kubernetes.Interface, error) {
 	}
 
 	c.kube = cs
+	c.kubeCfg = restCfg
 
 	return cs, nil
+}
+
+// KubeRESTConfig returns a copy of the REST config behind the Kubernetes
+// client, without the request timeout (for long-lived streams such as exec).
+func (c *Cluster) KubeRESTConfig(ctx context.Context) (*rest.Config, error) {
+	if _, err := c.Kube(ctx); err != nil {
+		return nil, err
+	}
+
+	c.kubeMu.Lock()
+	defer c.kubeMu.Unlock()
+
+	cfg := rest.CopyConfig(c.kubeCfg)
+	cfg.Timeout = 0
+
+	return cfg, nil
 }
 
 func (c *Cluster) kubeconfigFromTalos(ctx context.Context) (*rest.Config, error) {

@@ -13,6 +13,7 @@ import {
 } from "@/lib/api";
 import { usePoll } from "@/lib/hooks";
 import { ago, bytes, millicores } from "@/lib/format";
+import { RowActions, useKubeWrite } from "@/components/KubeActions";
 import { ErrorBox, Loading, Meter, PageHead, RefreshButton, Spinner, StatusDot } from "@/components/ui";
 
 type Tab = "pods" | "deployments" | "services" | "httproutes" | "configmaps" | "secrets";
@@ -43,6 +44,7 @@ export default function KubernetesPage() {
   const [filter, setFilter] = useState("");
   const namespaces = usePoll(() => api.get<string[]>("/k8s/namespaces"), 0);
   const showNs = ns === "";
+  const write = useKubeWrite();
   const f = filter.trim().toLowerCase();
   const match = (r: { namespace: string; name: string }) => !f || `${r.namespace}/${r.name}`.toLowerCase().includes(f);
 
@@ -68,12 +70,12 @@ export default function KubernetesPage() {
           </button>
         ))}
       </div>
-      {tab === "pods" ? <PodsTab ns={ns} showNs={showNs} match={match} /> : null}
-      {tab === "deployments" ? <DeploymentsTab ns={ns} showNs={showNs} match={match} /> : null}
-      {tab === "services" ? <ServicesTab ns={ns} showNs={showNs} match={match} /> : null}
-      {tab === "httproutes" ? <RoutesTab ns={ns} showNs={showNs} match={match} /> : null}
-      {tab === "configmaps" ? <ConfigMapsTab ns={ns} showNs={showNs} match={match} /> : null}
-      {tab === "secrets" ? <SecretsTab ns={ns} showNs={showNs} match={match} /> : null}
+      {tab === "pods" ? <PodsTab ns={ns} showNs={showNs} match={match} write={write} /> : null}
+      {tab === "deployments" ? <DeploymentsTab ns={ns} showNs={showNs} match={match} write={write} /> : null}
+      {tab === "services" ? <ServicesTab ns={ns} showNs={showNs} match={match} write={write} /> : null}
+      {tab === "httproutes" ? <RoutesTab ns={ns} showNs={showNs} match={match} write={write} /> : null}
+      {tab === "configmaps" ? <ConfigMapsTab ns={ns} showNs={showNs} match={match} write={write} /> : null}
+      {tab === "secrets" ? <SecretsTab ns={ns} showNs={showNs} match={match} write={write} /> : null}
     </>
   );
 }
@@ -82,6 +84,7 @@ interface TabProps {
   ns: string;
   showNs: boolean;
   match: (r: { namespace: string; name: string }) => boolean;
+  write: boolean;
 }
 
 function Card({
@@ -134,7 +137,7 @@ function UsageCell({ used, request, limit, fmt }: { used: number | null; request
   );
 }
 
-function PodsTab({ ns, showNs, match }: TabProps) {
+function PodsTab({ ns, showNs, match, write }: TabProps) {
   const pods = usePoll(() => api.get<KubePods>(`/k8s/pods${q(ns)}`), 15000, [ns]);
   const [logPod, setLogPod] = useState<KubePod | null>(null);
   const rows = (pods.data?.pods ?? []).filter(match);
@@ -187,9 +190,14 @@ function PodsTab({ ns, showNs, match }: TabProps) {
                   <td className="mono small">{p.node || "–"}</td>
                   <td className="muted">{ago(p.created)}</td>
                   <td>
-                    <button className="btn btn-sm" onClick={() => setLogPod(p)}>
-                      Logs
-                    </button>
+                    <span className="row" style={{ justifyContent: "flex-end", gap: 6 }}>
+                      <button className="btn btn-sm" onClick={() => setLogPod(p)}>
+                        Logs
+                      </button>
+                      {write ? (
+                        <RowActions kind="pods" namespace={p.namespace} name={p.name} shell={{ containers: p.containers ?? [] }} onChanged={() => void pods.refresh()} />
+                      ) : null}
+                    </span>
                   </td>
                 </tr>
               ))}
@@ -264,7 +272,7 @@ function LogModal({ pod, onClose }: { pod: KubePod; onClose: () => void }) {
   );
 }
 
-function DeploymentsTab({ ns, showNs, match }: TabProps) {
+function DeploymentsTab({ ns, showNs, match, write }: TabProps) {
   const deps = usePoll(() => api.get<KubeDeployment[]>(`/k8s/deployments${q(ns)}`), 15000, [ns]);
   const rows = (deps.data ?? []).filter(match);
   return (
@@ -279,6 +287,7 @@ function DeploymentsTab({ ns, showNs, match }: TabProps) {
               <th className="num">Available</th>
               <th>Images</th>
               <th>Age</th>
+              {write ? <th /> : null}
             </tr>
           </thead>
           <tbody>
@@ -299,6 +308,11 @@ function DeploymentsTab({ ns, showNs, match }: TabProps) {
                 <td className="num">{d.available}</td>
                 <td className="mono small">{(d.images ?? []).join(", ")}</td>
                 <td className="muted">{ago(d.created)}</td>
+                {write ? (
+                  <td>
+                    <RowActions kind="deployments" namespace={d.namespace} name={d.name} editable scalable onChanged={() => void deps.refresh()} />
+                  </td>
+                ) : null}
               </tr>
             ))}
           </tbody>
@@ -308,7 +322,7 @@ function DeploymentsTab({ ns, showNs, match }: TabProps) {
   );
 }
 
-function ServicesTab({ ns, showNs, match }: TabProps) {
+function ServicesTab({ ns, showNs, match, write }: TabProps) {
   const svcs = usePoll(() => api.get<KubeService[]>(`/k8s/services${q(ns)}`), 30000, [ns]);
   const rows = (svcs.data ?? []).filter(match);
   return (
@@ -324,6 +338,7 @@ function ServicesTab({ ns, showNs, match }: TabProps) {
               <th>Ports</th>
               <th>Selector</th>
               <th>Age</th>
+              {write ? <th /> : null}
             </tr>
           </thead>
           <tbody>
@@ -344,6 +359,11 @@ function ServicesTab({ ns, showNs, match }: TabProps) {
                     .join(", ") || "–"}
                 </td>
                 <td className="muted">{ago(s.created)}</td>
+                {write ? (
+                  <td>
+                    <RowActions kind="services" namespace={s.namespace} name={s.name} editable onChanged={() => void svcs.refresh()} />
+                  </td>
+                ) : null}
               </tr>
             ))}
           </tbody>
@@ -353,7 +373,7 @@ function ServicesTab({ ns, showNs, match }: TabProps) {
   );
 }
 
-function RoutesTab({ ns, showNs, match }: TabProps) {
+function RoutesTab({ ns, showNs, match, write }: TabProps) {
   const routes = usePoll(() => api.get<KubeHTTPRoute[]>(`/k8s/httproutes${q(ns)}`), 30000, [ns]);
   const rows = (routes.data ?? []).filter(match);
   return (
@@ -368,6 +388,7 @@ function RoutesTab({ ns, showNs, match }: TabProps) {
               <th>Rules</th>
               <th>Accepted</th>
               <th>Age</th>
+              {write ? <th /> : null}
             </tr>
           </thead>
           <tbody>
@@ -387,6 +408,11 @@ function RoutesTab({ ns, showNs, match }: TabProps) {
                   <span className={`badge ${r.accepted === "True" ? "ok" : r.accepted === "False" ? "fail" : ""}`}>{r.accepted}</span>
                 </td>
                 <td className="muted">{ago(r.created)}</td>
+                {write ? (
+                  <td>
+                    <RowActions kind="httproutes" namespace={r.namespace} name={r.name} editable onChanged={() => void routes.refresh()} />
+                  </td>
+                ) : null}
               </tr>
             ))}
           </tbody>
@@ -411,7 +437,7 @@ function KeyList({ keys }: { keys: Record<string, number> }) {
   );
 }
 
-function ConfigMapsTab({ ns, showNs, match }: TabProps) {
+function ConfigMapsTab({ ns, showNs, match, write }: TabProps) {
   const cms = usePoll(() => api.get<KubeKeyed[]>(`/k8s/configmaps${q(ns)}`), 30000, [ns]);
   const [open, setOpen] = useState<KubeKeyed | null>(null);
   const rows = (cms.data ?? []).filter(match);
@@ -439,9 +465,12 @@ function ConfigMapsTab({ ns, showNs, match }: TabProps) {
                   </td>
                   <td className="muted">{ago(c.created)}</td>
                   <td>
-                    <button className="btn btn-sm" onClick={() => setOpen(c)}>
-                      View
-                    </button>
+                    <span className="row" style={{ justifyContent: "flex-end", gap: 6 }}>
+                      <button className="btn btn-sm" onClick={() => setOpen(c)}>
+                        View
+                      </button>
+                      {write ? <RowActions kind="configmaps" namespace={c.namespace} name={c.name} editable onChanged={() => void cms.refresh()} /> : null}
+                    </span>
                   </td>
                 </tr>
               ))}
@@ -498,7 +527,7 @@ function ConfigMapModal({ cm, onClose }: { cm: KubeKeyed; onClose: () => void })
   );
 }
 
-function SecretsTab({ ns, showNs, match }: TabProps) {
+function SecretsTab({ ns, showNs, match, write }: TabProps) {
   const secrets = usePoll(() => api.get<KubeKeyed[]>(`/k8s/secrets${q(ns)}`), 30000, [ns]);
   const rows = (secrets.data ?? []).filter(match);
   return (
@@ -516,6 +545,7 @@ function SecretsTab({ ns, showNs, match }: TabProps) {
               <th>Type</th>
               <th>Keys</th>
               <th>Age</th>
+              {write ? <th /> : null}
             </tr>
           </thead>
           <tbody>
@@ -529,6 +559,11 @@ function SecretsTab({ ns, showNs, match }: TabProps) {
                   <KeyList keys={s.keys} />
                 </td>
                 <td className="muted">{ago(s.created)}</td>
+                {write ? (
+                  <td>
+                    <RowActions kind="secrets" namespace={s.namespace} name={s.name} onChanged={() => void secrets.refresh()} />
+                  </td>
+                ) : null}
               </tr>
             ))}
           </tbody>
