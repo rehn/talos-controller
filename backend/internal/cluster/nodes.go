@@ -500,22 +500,49 @@ func factoryHost(apiURL string) string {
 	return DefaultImageFactory
 }
 
-// upgradeRaw calls the Talos upgrade API on one node.
-func (c *Cluster) upgradeRaw(ctx context.Context, node, image string, stage, force bool) error {
+// MachineStage returns the node's machine stage (booting, upgrading, running, …)
+// and the conditions keeping it from being ready.
+func (c *Cluster) MachineStage(ctx context.Context, node string) (string, []string, error) {
+	cctx, cancel := nodeCtx(ctx, node, 6*time.Second)
+	defer cancel()
+
+	ms, err := safe.StateGetByID[*runtime.MachineStatus](cctx, c.talos.COSI, runtime.MachineStatusID)
+	if err != nil {
+		return "", nil, err
+	}
+
+	var unmet []string
+
+	for _, u := range ms.TypedSpec().Status.UnmetConditions {
+		unmet = append(unmet, u.Name+": "+u.Reason)
+	}
+
+	return ms.TypedSpec().Stage.String(), unmet, nil
+}
+
+// upgradeRaw calls the Talos upgrade API on one node and returns its ack message.
+func (c *Cluster) upgradeRaw(ctx context.Context, node, image string, stage, force bool) (string, error) {
 	// The node pulls and validates the installer image before it answers, so a
 	// slow registry pull easily exceeds a couple of minutes; cancelling aborts the pull.
 	cctx, cancel := nodeCtx(ctx, node, 15*time.Minute)
 	defer cancel()
 
 	//nolint:staticcheck // the legacy Upgrade API performs install+reboot and works on all Talos versions.
-	_, err := c.talos.UpgradeWithOptions(cctx,
+	resp, err := c.talos.UpgradeWithOptions(cctx,
 		client.WithUpgradeImage(image),
 		client.WithUpgradeStage(stage),
 		client.WithUpgradeForce(force),
 		client.WithUpgradeRebootMode(machineapi.UpgradeRequest_DEFAULT),
 	)
+	if err != nil {
+		return "", err
+	}
 
-	return err
+	if len(resp.Messages) > 0 {
+		return resp.Messages[0].Ack, nil
+	}
+
+	return "", nil
 }
 
 func shortErr(err error) string {
