@@ -733,6 +733,10 @@ func (s *Server) handleTalosUpgrade(w http.ResponseWriter, r *http.Request) {
 
 	var plan []cluster.UpgradeStep
 
+	// Why each installer image was chosen; a wrong guess here is a common
+	// reason for upgrades failing, so it goes into the job log.
+	sources := map[string]string{}
+
 	for _, name := range body.Nodes {
 		n, err := c.FindNode(ctx, name)
 		if err != nil {
@@ -756,6 +760,15 @@ func (s *Server) handleTalosUpgrade(w http.ResponseWriter, r *http.Request) {
 			}
 
 			image = cluster.ReplaceTag(repo, body.Version)
+
+			src := "machine config install image " + strconv.Quote(current)
+			if schematic != nil && schematic.ID != "" {
+				src += ", running Image Factory schematic " + schematic.ID
+			}
+
+			sources[n.Name] = src
+		} else {
+			sources[n.Name] = "image given in the request"
 		}
 
 		plan = append(plan, cluster.UpgradeStep{Node: *n, Image: image})
@@ -787,7 +800,8 @@ func (s *Server) handleTalosUpgrade(w http.ResponseWriter, r *http.Request) {
 		log("rolling upgrade plan:")
 
 		for i, st := range ordered {
-			log("  %d. %s (%s) → %s", i+1, st.Node.Name, st.Node.Role, st.Image)
+			log("  %d. %s (%s, Talos %s) → %s", i+1, st.Node.Name, st.Node.Role, st.Node.TalosVersion, st.Image)
+			log("     installer chosen from %s", sources[st.Node.Name])
 		}
 
 		return c.RollingUpgrade(ctx, ordered, opts, log)

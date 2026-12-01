@@ -128,6 +128,10 @@ func (c *Cluster) RollingUpgrade(ctx context.Context, plan []UpgradeStep, opts U
 
 			log("✗ %s: %v", n.Name, err)
 
+			if ctx.Err() == nil {
+				c.logDiagnostics(ctx, n, log)
+			}
+
 			if !opts.ContinueOnError {
 				return fmt.Errorf("upgrade of %s failed, stopping rollout: %w", n.Name, err)
 			}
@@ -175,25 +179,54 @@ func (c *Cluster) upgradeOne(ctx context.Context, n Node, image string, opts Upg
 	log("current version %s, upgrading to %s", current, image)
 	log("node is pulling the installer image, this can take a few minutes")
 
-	if err := c.upgradeRaw(ctx, n.IP, image, opts.Stage, opts.Force); err != nil {
-		return fmt.Errorf("upgrade API call: %w", err)
+	ack, err := c.upgradeRaw(ctx, n.IP, image, opts.Stage, opts.Force)
+	if err != nil {
+		return fmt.Errorf("upgrade API call (installer image %s): %w", image, err)
 	}
 
-	log("upgrade accepted, waiting for the node to reboot (this can take several minutes)")
+	log("upgrade accepted: %s", ack)
+	log("waiting for the node to reboot (this can take several minutes)")
+
+	// Talos returns to "running" on the old boot when the upgrade sequence
+	// fails before rebooting (e.g. the installer could not write the disk);
+	// catching that avoids waiting out the full timeout.
+	var (
+		sawUpgrading bool
+		seqErr       error
+	)
 
 	if err := waitFor(ctx, 30*time.Minute, 10*time.Second, func() (bool, string) {
 		bt, err := c.BootTime(ctx, n.IP)
 		if err != nil {
-			return false, "node offline"
+			return false, "node offline (" + shortErr(err) + ")"
 		}
 
 		if bt > boot0+30 {
 			return true, ""
 		}
 
-		return false, "still running the old boot"
+		stage, _, err := c.MachineStage(ctx, n.IP)
+		if err != nil {
+			return false, "still running the old boot"
+		}
+
+		if stage == "upgrading" {
+			sawUpgrading = true
+		}
+
+		if sawUpgrading && stage == "running" {
+			seqErr = errors.New("upgrade sequence ended without a reboot, the node is still on the old version (see the kernel log below)")
+
+			return true, ""
+		}
+
+		return false, "still running the old boot, machine stage: " + stage
 	}, log); err != nil {
 		return fmt.Errorf("waiting for reboot: %w", err)
+	}
+
+	if seqErr != nil {
+		return seqErr
 	}
 
 	log("node rebooted, verifying version")
@@ -203,7 +236,7 @@ func (c *Cluster) upgradeOne(ctx context.Context, n Node, image string, opts Upg
 	if err := waitFor(ctx, 5*time.Minute, 5*time.Second, func() (bool, string) {
 		v, err := c.TalosVersion(ctx, n.IP)
 		if err != nil {
-			return false, "Talos API not ready"
+			return false, "Talos API not ready (" + shortErr(err) + ")"
 		}
 
 		running = v
@@ -233,6 +266,66 @@ func (c *Cluster) upgradeOne(ctx context.Context, n Node, image string, opts Upg
 
 	return nil
 }
+
+// logDiagnostics writes what the node reports about itself to the job log, so
+// a failed upgrade can be understood without talosctl access.
+func (c *Cluster) logDiagnostics(ctx context.Context, n Node, log Logger) {
+	log("diagnostics for %s:", n.Name)
+
+	v, err := c.TalosVersion(ctx, n.IP)
+	if err != nil {
+		log("  Talos API unreachable: %s", shortErr(err))
+
+		return
+	}
+
+	log("  running version: %s", v)
+
+	if stage, unmet, err := c.MachineStage(ctx, n.IP); err == nil {
+		log("  machine stage: %s", stage)
+
+		for _, u := range unmet {
+			log("  unmet condition: %s", u)
+		}
+	}
+
+	if svcs, err := c.Services(ctx, n.IP); err == nil {
+		for _, s := range svcs {
+			if s.State != "Running" && s.State != "Finished" || s.HealthKnown && !s.Healthy {
+				log("  service %s: %s %s %s", s.ID, s.State, s.Message, s.LastEvent)
+			}
+		}
+	}
+
+	out, err := c.Dmesg(ctx, n.IP, 5000)
+	if err != nil {
+		log("  kernel log unavailable: %s", shortErr(err))
+
+		return
+	}
+
+	// machined writes its own log, including the upgrade sequence, to the
+	// kernel log with a "[talos]" prefix; driver noise is left out.
+	var talos []string
+
+	for _, l := range strings.Split(out, "\n") {
+		if strings.Contains(l, "[talos]") {
+			talos = append(talos, l)
+		}
+	}
+
+	if len(talos) > diagLogLines {
+		talos = talos[len(talos)-diagLogLines:]
+	}
+
+	log("  last %d Talos lines from the kernel log:", len(talos))
+
+	for _, l := range talos {
+		log("    %s", l)
+	}
+}
+
+const diagLogLines = 40
 
 func (c *Cluster) preflight(ctx context.Context, target Node) error {
 	nodes, err := c.kubeNodes(ctx)
