@@ -64,30 +64,60 @@ const DefaultImageFactory = "factory.talos.dev"
 type SchematicInfo struct {
 	ID      string `json:"id"`
 	Factory string `json:"factory"`
+	// SecureBoot is set when the node booted with Secure Boot enabled; it can
+	// only boot installers built for it (the "-secureboot" image kinds).
+	SecureBoot bool `json:"secureBoot"`
 }
 
-var factoryInstallerRe = regexp.MustCompile(`^([^/]+)/([a-z0-9-]*installer)/[0-9a-f]{64}$`)
+const secureBootSuffix = "-secureboot"
+
+var factoryInstallerRe = regexp.MustCompile(`^([^/]+)/([a-z0-9-]*installer(?:` + secureBootSuffix + `)?)/[0-9a-f]{64}$`)
 
 // InstallerRepo returns the installer image, without tag, to upgrade a node with.
+func InstallerRepo(current string, s *SchematicInfo) string {
+	repo, _ := InstallerChoice(current, s)
+
+	return repo
+}
+
+// InstallerChoice returns the installer image, without tag, to upgrade a node
+// with, and a human readable reason for the choice.
 //
 // For nodes booted from Image Factory the schematic the node actually runs wins
 // over the configured install image: the machine config is often left at the
 // generic ghcr.io/siderolabs/installer (no longer published since Talos 1.14),
 // which would also drop overlays such as the Raspberry Pi firmware and any
 // extensions. The configured factory host and installer kind are kept when the
-// config already points at a factory installer.
-func InstallerRepo(current string, s *SchematicInfo) string {
+// config already points at a factory installer. A node running with Secure
+// Boot always gets a Secure Boot installer, as anything else is installed but
+// never booted.
+func InstallerChoice(current string, s *SchematicInfo) (string, string) {
 	repo := ""
 	if current != "" {
 		repo = imageRepo(current)
 	}
 
+	cfg := fmt.Sprintf("machine config install image %q", current)
+
 	if s == nil || s.ID == "" {
-		return repo
+		return repo, cfg + " (node not booted from Image Factory)"
+	}
+
+	running := "running Image Factory schematic " + s.ID
+	if s.SecureBoot {
+		running += " with Secure Boot"
+	}
+
+	secureBoot := func(kind string) string {
+		if s.SecureBoot && !strings.HasSuffix(kind, secureBootSuffix) {
+			return kind + secureBootSuffix
+		}
+
+		return kind
 	}
 
 	if m := factoryInstallerRe.FindStringSubmatch(repo); m != nil {
-		return m[1] + "/" + m[2] + "/" + s.ID
+		return m[1] + "/" + secureBoot(m[2]) + "/" + s.ID, running + ", host and installer kind from " + cfg
 	}
 
 	factory := s.Factory
@@ -95,7 +125,7 @@ func InstallerRepo(current string, s *SchematicInfo) string {
 		factory = DefaultImageFactory
 	}
 
-	return factory + "/metal-installer/" + s.ID
+	return factory + "/" + secureBoot("metal-installer") + "/" + s.ID, running + " (" + cfg + " is not a factory installer, assuming metal)"
 }
 
 // UpgradeStep is one node in a rolling upgrade plan.
@@ -247,7 +277,7 @@ func (c *Cluster) upgradeOne(ctx context.Context, n Node, image string, opts Upg
 	}
 
 	if target != "" && running != target {
-		return fmt.Errorf("node came back on %s, expected %s (upgrade may have rolled back)", running, target)
+		return fmt.Errorf("node rebooted but came back on %s, expected %s: the new version was installed but not booted (wrong install disk, an installer the firmware will not boot, or a bootloader fallback)", running, target)
 	}
 
 	log("running %s", running)
@@ -297,35 +327,74 @@ func (c *Cluster) logDiagnostics(ctx context.Context, n Node, log Logger) {
 		}
 	}
 
-	out, err := c.Dmesg(ctx, n.IP, 5000)
+	// A node that reboots but comes back on the old version usually installed
+	// to a disk it does not boot from, or got an installer its firmware will
+	// not boot; these show which.
+	if cfg, err := c.MachineConfig(ctx, n.IP, false); err == nil {
+		log("  config install image: %s", orNone(cfg.InstallImage))
+		log("  config install disk: %s", orNone(cfg.InstallDisk))
+	}
+
+	if d, err := c.SystemDisk(ctx, n.IP); err == nil {
+		log("  booted from disk: %s", d)
+	} else {
+		log("  booted from disk: unknown (%s)", shortErr(err))
+	}
+
+	if sb, err := c.SecureBoot(ctx, n.IP); err == nil {
+		log("  Secure Boot: %t", sb)
+	}
+
+	out, err := c.Dmesg(ctx, n.IP, 1<<20)
 	if err != nil {
 		log("  kernel log unavailable: %s", shortErr(err))
 
 		return
 	}
 
-	// machined writes its own log, including the upgrade sequence, to the
-	// kernel log with a "[talos]" prefix; driver noise is left out.
-	var talos []string
+	// machined writes its own log to the kernel log with a "[talos]" prefix;
+	// driver noise is left out, except what tells how the firmware booted.
+	var lines []string
 
 	for _, l := range strings.Split(out, "\n") {
-		if strings.Contains(l, "[talos]") {
-			talos = append(talos, l)
+		if strings.Contains(l, "[talos]") || secureBootRe.MatchString(l) {
+			lines = append(lines, l)
 		}
 	}
 
-	if len(talos) > diagLogLines {
-		talos = talos[len(talos)-diagLogLines:]
+	// The start of the boot shows disks and the boot entry, the end shows
+	// where it is stuck; the log from before the reboot is gone by now.
+	if len(lines) <= 2*diagLogLines {
+		log("  %d Talos lines from the kernel log:", len(lines))
+		logLines(log, lines)
+
+		return
 	}
 
-	log("  last %d Talos lines from the kernel log:", len(talos))
+	log("  first %d Talos lines from the kernel log:", diagLogLines)
+	logLines(log, lines[:diagLogLines])
+	log("    … %d lines omitted …", len(lines)-2*diagLogLines)
+	log("  last %d Talos lines from the kernel log:", diagLogLines)
+	logLines(log, lines[len(lines)-diagLogLines:])
+}
 
-	for _, l := range talos {
+const diagLogLines = 30
+
+var secureBootRe = regexp.MustCompile(`(?i)secure ?boot`)
+
+func logLines(log Logger, lines []string) {
+	for _, l := range lines {
 		log("    %s", l)
 	}
 }
 
-const diagLogLines = 40
+func orNone(s string) string {
+	if s == "" {
+		return "(not set)"
+	}
+
+	return s
+}
 
 func (c *Cluster) preflight(ctx context.Context, target Node) error {
 	nodes, err := c.kubeNodes(ctx)

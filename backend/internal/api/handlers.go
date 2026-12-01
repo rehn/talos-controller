@@ -745,30 +745,37 @@ func (s *Server) handleTalosUpgrade(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		// The UI sends the images it showed, which normally are this same
+		// automatic choice; resolve it anyway so the log names the real source.
+		current := ""
+		if cfg, err := c.MachineConfig(ctx, n.IP, false); err == nil {
+			current = cfg.InstallImage
+		}
+
+		schematic, _ := c.Schematic(ctx, n.IP)
+
+		repo, reason := cluster.InstallerChoice(current, schematic)
+		if repo == "" {
+			repo, reason = "ghcr.io/siderolabs/installer", reason+", falling back to the generic installer"
+		}
+
+		auto := ""
+		if body.Version != "" {
+			auto = cluster.ReplaceTag(repo, body.Version)
+		}
+
 		image := body.Images[name]
-		if image == "" {
-			current := ""
-			if cfg, err := c.MachineConfig(ctx, n.IP, false); err == nil {
-				current = cfg.InstallImage
-			}
 
-			schematic, _ := c.Schematic(ctx, n.IP)
-
-			repo := cluster.InstallerRepo(current, schematic)
-			if repo == "" {
-				repo = "ghcr.io/siderolabs/installer"
-			}
-
-			image = cluster.ReplaceTag(repo, body.Version)
-
-			src := "machine config install image " + strconv.Quote(current)
-			if schematic != nil && schematic.ID != "" {
-				src += ", running Image Factory schematic " + schematic.ID
-			}
-
-			sources[n.Name] = src
-		} else {
-			sources[n.Name] = "image given in the request"
+		switch {
+		case image == "":
+			image = auto
+			sources[n.Name] = reason
+		case image == auto:
+			sources[n.Name] = reason
+		case auto != "":
+			sources[n.Name] = fmt.Sprintf("edited in the UI; the automatic choice was %s from %s", auto, reason)
+		default:
+			sources[n.Name] = "given in the request; the automatic choice would be " + repo + " from " + reason
 		}
 
 		plan = append(plan, cluster.UpgradeStep{Node: *n, Image: image})
@@ -801,7 +808,7 @@ func (s *Server) handleTalosUpgrade(w http.ResponseWriter, r *http.Request) {
 
 		for i, st := range ordered {
 			log("  %d. %s (%s, Talos %s) → %s", i+1, st.Node.Name, st.Node.Role, st.Node.TalosVersion, st.Image)
-			log("     installer chosen from %s", sources[st.Node.Name])
+			log("     installer: %s", sources[st.Node.Name])
 		}
 
 		return c.RollingUpgrade(ctx, ordered, opts, log)
