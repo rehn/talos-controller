@@ -17,6 +17,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/client"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
+	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 	"github.com/siderolabs/talos/pkg/machinery/resources/config"
 	"github.com/siderolabs/talos/pkg/machinery/resources/runtime"
 	"google.golang.org/protobuf/types/known/emptypb"
@@ -433,6 +434,7 @@ func (c *Cluster) TalosVersion(ctx context.Context, node string) (string, error)
 // MachineConfigInfo is a summary of a node's machine configuration.
 type MachineConfigInfo struct {
 	InstallImage string `json:"installImage"`
+	InstallDisk  string `json:"installDisk,omitempty"`
 	Type         string `json:"type"`
 	YAML         string `json:"yaml,omitempty"`
 }
@@ -450,8 +452,13 @@ func (c *Cluster) MachineConfig(ctx context.Context, node string, withYAML bool)
 	p := mc.Provider()
 	info := &MachineConfigInfo{Type: p.Machine().Type().String()}
 
-	if p.Machine().Install() != nil {
-		info.InstallImage = p.Machine().Install().Image()
+	if inst := p.Machine().Install(); inst != nil {
+		info.InstallImage = inst.Image()
+		info.InstallDisk = inst.Disk()
+
+		if expr, err := inst.DiskMatchExpression(); info.InstallDisk == "" && err == nil && expr != nil && !expr.IsZero() {
+			info.InstallDisk = "diskSelector " + expr.String()
+		}
 	}
 
 	if withYAML {
@@ -472,8 +479,10 @@ func (c *Cluster) Schematic(ctx context.Context, node string) (*SchematicInfo, e
 	cctx, cancel := nodeCtx(ctx, node, 10*time.Second)
 	defer cancel()
 
+	secureBoot, _ := c.SecureBoot(cctx, node)
+
 	if r, err := safe.StateGetByID[*runtime.ImageFactorySchematic](cctx, c.talos.COSI, runtime.ImageFactorySchematicID); err == nil && r.TypedSpec().SchematicID != "" {
-		return &SchematicInfo{ID: r.TypedSpec().SchematicID, Factory: factoryHost(r.TypedSpec().APIURL)}, nil
+		return &SchematicInfo{ID: r.TypedSpec().SchematicID, Factory: factoryHost(r.TypedSpec().APIURL), SecureBoot: secureBoot}, nil
 	}
 
 	// Older Talos versions only expose the schematic as a virtual extension.
@@ -489,7 +498,33 @@ func (c *Cluster) Schematic(ctx context.Context, node string) (*SchematicInfo, e
 		return nil, nil
 	}
 
-	return &SchematicInfo{ID: ext.TypedSpec().Metadata.Version, Factory: DefaultImageFactory}, nil
+	return &SchematicInfo{ID: ext.TypedSpec().Metadata.Version, Factory: DefaultImageFactory, SecureBoot: secureBoot}, nil
+}
+
+// SecureBoot reports whether the node booted with UEFI Secure Boot enabled.
+func (c *Cluster) SecureBoot(ctx context.Context, node string) (bool, error) {
+	cctx, cancel := nodeCtx(ctx, node, 6*time.Second)
+	defer cancel()
+
+	st, err := safe.StateGetByID[*runtime.SecurityState](cctx, c.talos.COSI, runtime.SecurityStateID)
+	if err != nil {
+		return false, err
+	}
+
+	return st.TypedSpec().SecureBoot, nil
+}
+
+// SystemDisk returns the disk the node booted from, as "devpath (disk id)".
+func (c *Cluster) SystemDisk(ctx context.Context, node string) (string, error) {
+	cctx, cancel := nodeCtx(ctx, node, 6*time.Second)
+	defer cancel()
+
+	d, err := safe.StateGetByID[*block.SystemDisk](cctx, c.talos.COSI, block.SystemDiskID)
+	if err != nil {
+		return "", err
+	}
+
+	return d.TypedSpec().DevPath + " (" + d.TypedSpec().DiskID + ")", nil
 }
 
 func factoryHost(apiURL string) string {

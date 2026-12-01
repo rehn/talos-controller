@@ -49,6 +49,10 @@ func TestInstallerRepo(t *testing.T) {
 		{"factory config keeps kind, takes running schematic", "factory.talos.dev/installer/" + other + ":v1.13.0", &SchematicInfo{ID: rpi}, "factory.talos.dev/installer/" + rpi},
 		{"self-hosted factory keeps host", "factory.local:8080/metal-installer/" + other + ":v1.13.0", &SchematicInfo{ID: rpi, Factory: "factory.talos.dev"}, "factory.local:8080/metal-installer/" + rpi},
 		{"self-hosted factory from node", "ghcr.io/siderolabs/installer:v1.13.0", &SchematicInfo{ID: rpi, Factory: "factory.local:8080"}, "factory.local:8080/metal-installer/" + rpi},
+		{"secureboot config keeps kind", "factory.talos.dev/metal-installer-secureboot/" + other + ":v1.13.0", &SchematicInfo{ID: rpi}, "factory.talos.dev/metal-installer-secureboot/" + rpi},
+		{"secureboot node fixes plain factory kind", "factory.talos.dev/metal-installer/" + other + ":v1.13.0", &SchematicInfo{ID: rpi, SecureBoot: true}, "factory.talos.dev/metal-installer-secureboot/" + rpi},
+		{"secureboot node with generic config", "ghcr.io/siderolabs/installer:v1.13.0", &SchematicInfo{ID: rpi, SecureBoot: true}, "factory.talos.dev/metal-installer-secureboot/" + rpi},
+		{"secureboot node already secureboot kind", "factory.talos.dev/aws-installer-secureboot/" + other + ":v1.13.0", &SchematicInfo{ID: rpi, SecureBoot: true}, "factory.talos.dev/aws-installer-secureboot/" + rpi},
 	}
 	for _, tc := range cases {
 		if got := InstallerRepo(tc.current, tc.s); got != tc.want {
