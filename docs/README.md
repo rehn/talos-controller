@@ -8,7 +8,7 @@ How to install and use Talos Controller to supervise and maintain a Talos Linux 
 |---|---|
 | [Getting started](getting-started.md) | Install with Docker, first login, connect to your cluster |
 | [Configuration](configuration.md) | Environment variables, data directory, credentials, reverse proxy |
-| [Monitoring](monitoring.md) | Dashboard and health checks, nodes, logs, workloads, etcd |
+| [Monitoring](monitoring.md) | Dashboard and health checks, nodes, logs, workloads, Kubernetes browser, etcd |
 | [Upgrades](upgrades.md) | Rolling Talos upgrades, Kubernetes upgrades, choosing versions |
 | [Config patches](config-patches.md) | Patching machine config on roles or nodes, rolling apply |
 | [Config drift](config-drift.md) | Finding settings that differ between nodes of the same role |
