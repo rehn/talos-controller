@@ -14,6 +14,7 @@
 | `KUBECONFIG` | `/config/kubeconfig` | Optional kubeconfig file. An uploaded kubeconfig takes precedence |
 | `TALOS_CONTEXT` | – | Not needed when you choose the context on Settings |
 | `DATA_DIR` | `/data` | Where settings, uploaded configs and job history are stored |
+| `K8S_WRITE` | `false` | `true` enables write actions in the Kubernetes browser: delete, edit as YAML, scale, restart and pod shell |
 | `GITHUB_TOKEN` | – | Optional. Raises the GitHub API rate limit used for release checks |
 | `TALOSCTL` | `/usr/local/bin/talosctl` in the image, else `talosctl` from `PATH` | talosctl binary used for Kubernetes upgrades. The image bundles one; build with `--build-arg TALOSCTL_VERSION=vX.Y.Z` to change it |
 | `LISTEN_ADDR` | `:8080` | Address the web server listens on |
@@ -73,7 +74,7 @@ Settings shows the source of each file ("From file" or "Uploaded here"). An uplo
 
 ## Image tags
 
-A release is made by pushing a `vX.Y.Z` tag on `main`. Images on Docker Hub are tagged:
+A release is made by pushing a `vX.Y.Z` tag on `main`. The image is `docker.io/rehn/talos-controller` and is tagged:
 
 | Tag | Points to |
 |---|---|
@@ -81,7 +82,7 @@ A release is made by pushing a `vX.Y.Z` tag on `main`. Images on Docker Hub are 
 | `X.Y` (e.g. `0.3`) | The newest patch release of that minor version |
 | `X.Y.Z` (e.g. `0.3.1`) | Exactly that release |
 
-For a cluster you care about, pin a minor version (`:0.3`) to get fixes automatically without surprises.
+For a cluster you care about, pin a minor version (`:0.4`) to get fixes automatically without surprises.
 
 ## Behind a reverse proxy
 
@@ -89,7 +90,8 @@ Talos Controller holds admin credentials for your cluster, so keep it on your LA
 
 - Remove `ports:` and let the proxy reach `talos-controller:8080` on a shared Docker network.
 - Set `COOKIE_SECURE: "true"`.
-- No special headers or sub-path support are needed; serve it on its own host name (e.g. `talos.home.example`).
+- Pass WebSocket upgrades through (`Upgrade` / `Connection` headers) and keep the original `Host`; the pod shell uses a WebSocket and rejects requests whose `Origin` doesn't match the host. Traefik and Caddy do this by default; nginx needs `proxy_set_header Upgrade $http_upgrade;` and `proxy_set_header Connection "upgrade";`.
+- No sub-path support; serve it on its own host name (e.g. `talos.home.example`).
 
 ## Security features
 
@@ -97,3 +99,4 @@ Talos Controller holds admin credentials for your cluster, so keep it on your LA
 - Session cookies are `HttpOnly` and `SameSite=Strict`; state-changing requests must be JSON.
 - Machine configs are always shown with secrets redacted.
 - Reboots and upgrades require typing the node name or version to confirm.
+- Write actions in the Kubernetes browser are disabled unless `K8S_WRITE=true`, and each one is logged with the user (`kubernetes write` in the container log).

@@ -58,7 +58,7 @@ Covers all namespaces:
 
 ## Kubernetes browser
 
-The **Kubernetes** page is a read-only browser for cluster resources. Pick a namespace (or all) and filter by name. Tabs:
+The **Kubernetes** page is a browser for cluster resources. Pick a namespace (or all) and filter by name. Tabs:
 
 - **Pods**: status, ready containers, restarts, node, age and live **CPU / memory** per pod (against its limit, or request if no limit is set). Usage comes from metrics-server; without it the columns show `–` and a notice appears. **Logs** opens a viewer with container picker, last 100–3000 lines, previous container and auto-refresh.
 - **Deployments**: ready / up-to-date / available replicas and images.
@@ -66,6 +66,19 @@ The **Kubernetes** page is a read-only browser for cluster resources. Pick a nam
 - **HTTPRoutes**: Gateway API routes with hostnames, gateways, path → backend rules and whether they are accepted. Empty if the Gateway API CRDs are not installed.
 - **ConfigMaps**: keys with sizes; **View** shows the values.
 - **Secrets**: key names, type and sizes only. Values are never sent to the browser.
+
+### Write actions
+
+With `K8S_WRITE=true` (see [Configuration](configuration.md#environment-variables)) each row gets action buttons. Without it the page is read-only.
+
+| Resource | Actions |
+|---|---|
+| Pods | **Delete**, **Shell** (interactive shell in a container of your choice) |
+| Deployments | **Edit**, **Scale**, **Restart** (rollout restart), **Delete** |
+| Services, HTTPRoutes, ConfigMaps | **Edit**, **Delete** |
+| Secrets | **Delete** only. They can't be edited, since their values are never sent to the browser |
+
+**Edit** opens the resource as YAML. Name and namespace can't be changed, and if someone else changed the resource since you opened it, saving is rejected instead of overwriting their change; reopen and edit again. Deletes ask for confirmation. Every write is logged with the user in the container log.
 
 ## etcd
 

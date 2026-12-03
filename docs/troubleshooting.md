@@ -47,7 +47,19 @@ An upgrade or config rollout is still running. Wait for it or cancel it on **Job
 
 ## An upgrade stopped with "came back on vX, expected vY"
 
-The node booted the old version again, so Talos rolled the upgrade back. Check the node's **Kernel log** and `machined` logs, and verify that the installer image exists and fits the node's architecture.
+The new version was installed but the node booted the old one again. Common causes are an install disk that isn't the one the node boots from, an installer the firmware won't boot (e.g. a non-Secure Boot installer on a Secure Boot node), or a bootloader fallback. The job log lists the install disk, the boot disk, the Secure Boot state and the kernel log lines to compare; also check the installer image shown for the node on **Upgrades**.
+
+## An upgrade stopped with "upgrade sequence ended without a reboot"
+
+Talos aborted the upgrade before rebooting, so the node is still on the old version. The kernel log lines below the error in the job log say why; a failed installer pull or a wrong image are the usual causes.
+
+## No Edit / Delete / Shell buttons on the Kubernetes page
+
+Write actions are disabled by default. Set `K8S_WRITE=true` on the container and restart it.
+
+## The pod shell doesn't connect
+
+The shell uses a WebSocket. Behind a reverse proxy, WebSocket upgrades must be passed through and the `Host` header kept. See [Behind a reverse proxy](configuration.md#behind-a-reverse-proxy). The container also needs a shell (`sh`); distroless images don't have one.
 
 ## Container logs
 

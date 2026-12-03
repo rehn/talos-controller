@@ -3,6 +3,7 @@
 Long-running operations run in the background as **jobs**, so you can close the browser while they continue:
 
 - Talos rolling upgrades
+- Kubernetes upgrades (including dry runs)
 - Config patch rollouts
 - Reboots
 

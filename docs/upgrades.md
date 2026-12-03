@@ -18,7 +18,7 @@ Upgrade Talos first, then Kubernetes.
 
 1. Pick the **Target** version.
 2. Select the nodes. Unreachable nodes can't be selected. Nodes already on the target show **up to date**.
-3. Check the **installer image** per node. Each node keeps its own image; only the tag is replaced. Nodes booted from Image Factory get a factory installer with the **schematic they are running** (shown under the field), so overlays such as the Raspberry Pi firmware and extensions carry over, even if the machine config still points at `ghcr.io/siderolabs/installer` (no longer published since Talos 1.14). Edit the field to use a different image for a node.
+3. Check the **installer image** per node. Each node keeps its own image; only the tag is replaced. Nodes booted from Image Factory get a factory installer with the **schematic they are running** (shown under the field), so overlays such as the Raspberry Pi firmware and extensions carry over, even if the machine config still points at `ghcr.io/siderolabs/installer` (no longer published since Talos 1.14). Nodes booted with **Secure Boot** always get a `-secureboot` installer, since they can't boot any other. Edit the field to use a different image for a node.
 4. Choose options, click **Upgrade N nodes**, type the version to confirm.
 
 You are taken to the [job](jobs.md) that runs the upgrade.
@@ -30,11 +30,11 @@ Nodes are upgraded **one at a time, control planes first**. For each node:
 1. Skip it if it already runs the target version (unless **Force** is set).
 2. **Preflight**: all Kubernetes nodes must be Ready; for a control plane node every etcd member must be healthy and no alarms active.
 3. Start the upgrade and wait for the node to reboot (up to 30 minutes).
-4. Verify that it now runs the target version. A different version means the upgrade rolled back, and the rollout stops.
+4. Verify that it now runs the target version. If the node finishes the upgrade sequence without rebooting, or reboots onto the old version, the rollout stops.
 5. Wait for the node to be **Ready** in Kubernetes (up to 10 minutes) and, on control planes, for its **etcd member** to be healthy (up to 5 minutes).
 6. Wait 30 seconds to let it settle, then continue with the next node.
 
-If a node fails, the rollout stops so you can investigate, unless **Continue on error** is set.
+If a node fails, the rollout stops so you can investigate, unless **Continue on error** is set. The job log then shows what the node reports: version, machine stage, unmet conditions, unhealthy services, the install image and disk from its config, the disk it booted from, its Secure Boot state, and the relevant Talos lines from the kernel log.
 
 ### Options
 

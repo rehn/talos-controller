@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- A host that runs Docker: a Raspberry Pi with a 64-bit OS, any Linux server, or a Mac. Images are published for `linux/arm64` and `linux/amd64`.
+- A host that runs Docker: a Raspberry Pi with a 64-bit OS, any Linux server, or a Mac. Images are published on Docker Hub as [`rehn/talos-controller`](https://hub.docker.com/r/rehn/talos-controller) for `linux/arm64` and `linux/amd64`.
 - Network access from that host to your nodes on **port 50000** (Talos API) and to the Kubernetes API on **port 6443**.
 - A **talosconfig** for the cluster. Use one with the `os:admin` role for full functionality (see [Credentials](configuration.md#credentials)).
 
@@ -13,7 +13,7 @@ Add this service to a `docker-compose.yml` (a new one or an existing one):
 ```yaml
 services:
   talos-controller:
-    image: <dockerhub-user>/talos-controller:latest
+    image: rehn/talos-controller:latest   # or pin a minor version, e.g. :0.4
     container_name: talos-controller
     restart: unless-stopped
     user: "1000:1000"                 # your user on the host: id -u / id -g

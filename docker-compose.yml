@@ -1,7 +1,7 @@
 services:
   talos-controller:
     # Local build by default. To run the image from Docker Hub instead, set
-    # IMAGE=<user>/talos-controller:latest in .env and use:
+    # IMAGE=rehn/talos-controller:latest in .env and use:
     #   docker compose pull && docker compose up -d --no-build
     build: .
     image: ${IMAGE:-talos-controller:latest}
@@ -20,6 +20,7 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       TALOS_CONTEXT: ${TALOS_CONTEXT:-}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      K8S_WRITE: ${K8S_WRITE:-false}
       TZ: ${TZ:-Europe/Stockholm}
     volumes:
       # Optional: mount files instead of uploading them in the UI (Settings).
