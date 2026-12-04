@@ -12,14 +12,14 @@ Go backend, Next.js frontend, shipped as **one Docker image** that runs comforta
 | Area | What you get |
 |---|---|
 | **Dashboard** | Cluster status, node readiness, Talos/Kubernetes versions, etcd quorum, pod health and 8 health checks (Talos API reachability, node Ready, version skew, etcd, Talos services, memory pressure, disk usage, workloads) |
-| **Nodes** | CPU load, memory, uptime per node. Detail page with Talos services (restart), service logs, kernel log (dmesg), filesystem usage, installer image and redacted machine config. Reboot with type-to-confirm |
+| **Nodes** | CPU load, memory, uptime per node. Detail page with Talos services (restart), service logs, kernel log (dmesg), filesystem usage, installer image and redacted machine config. Reboot and shutdown with type-to-confirm |
 | **Workloads** | Crash-looping / pending / failed / not-ready pods, deployments/statefulsets/daemonsets missing replicas, warning events from the last 2 h |
 | **Kubernetes** | Browser per namespace: pods with CPU/memory usage (metrics-server) and logs, deployments, services, Gateway API HTTPRoutes, ConfigMaps and Secrets (keys and sizes only, never values). With `K8S_WRITE=true`: delete, edit as YAML (deployments, services, ConfigMaps, HTTPRoutes), scale and restart deployments, and a shell into pods. Every write is audit-logged |
 | **etcd** | Members, leader, DB size, fault tolerance, alarms |
 | **Upgrades** | Latest Talos and Kubernetes releases from GitHub, a *recommended next* version (one minor at a time), and a **rolling Talos upgrade**: control planes first, one node at a time, preflight checks, waits for reboot + correct version + node Ready + etcd healthy before moving on. Each node keeps its own installer image (Image Factory schematic / extensions, Secure Boot), only the tag changes. When a node fails, the job log explains why (boot disk, Secure Boot state, kernel log) |
 | **Config patches** | Strategic-merge or JSON6902 patches against a whole role (all control planes / all workers / all nodes) or picked nodes. **Dry run with diff** is required, then a **rolling apply**: dry run on every target first (nothing is applied if one fails), then one node at a time, control planes first, waiting for reboot, node Ready and etcd health before the next |
 | **Config drift** | Compares the live, secret-redacted machine configs of nodes with the same role and highlights settings that differ from the majority. Per-node settings (hostname, addresses, install disk…) are hidden by default. One click turns an outlier into a prefilled patch for just that node |
-| **Jobs** | Background jobs (upgrades, config rollouts, reboots) with live logs, cancel, and persisted history |
+| **Jobs** | Background jobs (upgrades, config rollouts, reboots, shutdowns) with live logs, cancel, and persisted history |
 | **Settings** | Upload/paste the talosconfig, pick a context, override endpoints and nodes, optional kubeconfig, test the connection. The app starts without any config and sends you here first |
 
 Kubernetes upgrades run the bundled `talosctl upgrade-k8s` as a background job (dry run first, then the real upgrade). That flow touches every control plane component, the kubelets and the bootstrap manifests, so the app uses `talosctl`'s own implementation instead of reimplementing it.
@@ -135,7 +135,7 @@ docker save talos-controller:latest | ssh pi docker load
 
 ### Talos credentials
 
-- Upgrades, reboots, config patches and fetching the kubeconfig need an **`os:admin`** talosconfig.
+- Upgrades, reboots, shutdowns, config patches and fetching the kubeconfig need an **`os:admin`** talosconfig.
 - For a dashboard-only deployment, use a read-only one: `talosctl config new --roles os:reader config/talosconfig`. Actions will then fail with a permission error.
 - The `endpoints` in the talosconfig must be reachable from the Pi (control plane IPs or a VIP). Nodes are addressed by their Kubernetes `InternalIP`, falling back to the `nodes` list in the talosconfig.
 
@@ -188,7 +188,7 @@ gh secret set DOCKERHUB_TOKEN          # paste the token when prompted
 
 ## Security notes
 
-This UI holds admin credentials for your cluster. Keep it on your LAN or behind a VPN / reverse proxy with TLS (then set `COOKIE_SECURE=true`). Login is rate-limited (5 failures per 5 min per IP), the session cookie is `HttpOnly` + `SameSite=Strict`, and mutating API calls require a JSON content type. Machine configs are shown with secrets redacted. Destructive actions (reboot, upgrade) need typed confirmation. Write actions in the Kubernetes browser are off unless `K8S_WRITE=true`, every write is logged with the user, and the pod shell WebSocket only accepts same-origin requests.
+This UI holds admin credentials for your cluster. Keep it on your LAN or behind a VPN / reverse proxy with TLS (then set `COOKIE_SECURE=true`). Login is rate-limited (5 failures per 5 min per IP), the session cookie is `HttpOnly` + `SameSite=Strict`, and mutating API calls require a JSON content type. Machine configs are shown with secrets redacted. Destructive actions (reboot, shutdown, upgrade) need typed confirmation. Write actions in the Kubernetes browser are off unless `K8S_WRITE=true`, every write is logged with the user, and the pod shell WebSocket only accepts same-origin requests.
 
 ## Run locally (Mac)
 

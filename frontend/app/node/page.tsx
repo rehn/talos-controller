@@ -36,6 +36,7 @@ function NodeView() {
   const [tab, setTab] = useState<Tab>((params.get("tab") as Tab) || "overview");
   const [logService, setLogService] = useState(params.get("service") ?? "kubelet");
   const [rebootOpen, setRebootOpen] = useState(false);
+  const [shutdownOpen, setShutdownOpen] = useState(false);
   const [restart, setRestart] = useState<string | null>(null);
 
   const detail = usePoll(() => api.get<NodeDetail>(`/nodes/${encodeURIComponent(name)}`), 15000, [name]);
@@ -66,6 +67,9 @@ function NodeView() {
         </Link>
         <button className="btn btn-danger" disabled={!n?.reachable} onClick={() => setRebootOpen(true)}>
           Reboot
+        </button>
+        <button className="btn btn-danger" disabled={!n?.reachable} onClick={() => setShutdownOpen(true)}>
+          Shut down
         </button>
       </PageHead>
 
@@ -172,6 +176,24 @@ function NodeView() {
         <p>
           The node reboots now and its pods are interrupted. On a control plane node, make sure etcd keeps quorum
           while it is down.
+        </p>
+      </Confirm>
+
+      <Confirm
+        open={shutdownOpen}
+        title={`Shut down ${name}?`}
+        danger
+        confirmLabel="Shut down"
+        typeToConfirm={name}
+        onClose={() => setShutdownOpen(false)}
+        onConfirm={async (typed) => {
+          const job = await api.post<Job>(`/nodes/${encodeURIComponent(name)}/shutdown`, { confirm: typed });
+          router.push(`/jobs/?id=${job.id}`);
+        }}
+      >
+        <p>
+          Talos cordons and drains the node, then powers it off. It stays off until someone powers it on again (by
+          hand, Wake-on-LAN or the BMC). On a control plane node, make sure etcd keeps quorum without it.
         </p>
       </Confirm>
 
