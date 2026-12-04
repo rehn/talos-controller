@@ -362,6 +362,77 @@ func (s *Server) handleReboot(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, job)
 }
 
+func (s *Server) handleShutdown(w http.ResponseWriter, r *http.Request) {
+	c := s.cl(w)
+	if c == nil {
+		return
+	}
+
+	var body struct {
+		Confirm string `json:"confirm"`
+	}
+
+	if err := decode(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+
+		return
+	}
+
+	ctx, cancel := reqCtx(r, 20*time.Second)
+	defer cancel()
+
+	n, err := c.FindNode(ctx, r.PathValue("node"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+
+		return
+	}
+
+	if body.Confirm != n.Name {
+		writeError(w, http.StatusBadRequest, errors.New("type the node name to confirm"))
+
+		return
+	}
+
+	node := *n
+
+	job, err := s.jobs.Start("shutdown", "Shut down "+node.Name, false, func(ctx context.Context, log func(string, ...any)) error {
+		log("shutting down %s (%s)", node.Name, node.IP)
+
+		if err := c.Shutdown(ctx, node.IP); err != nil {
+			return err
+		}
+
+		log("shutdown requested, Talos cordons and drains the node before powering off")
+
+		// Draining can take a while, so wait for the Talos API to stop answering
+		// rather than reporting success as soon as the request is accepted.
+		deadline := time.Now().Add(15 * time.Minute)
+		for time.Now().Before(deadline) {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(10 * time.Second):
+			}
+
+			if _, err := c.BootTime(ctx, node.IP); err != nil {
+				log("node is down (Talos API no longer responding)")
+
+				return nil
+			}
+		}
+
+		return errors.New("node was still responding after 15 minutes")
+	})
+	if err != nil {
+		writeError(w, http.StatusConflict, err)
+
+		return
+	}
+
+	writeJSON(w, http.StatusAccepted, job)
+}
+
 func (s *Server) handleEtcd(w http.ResponseWriter, r *http.Request) {
 	c := s.cl(w)
 	if c == nil {

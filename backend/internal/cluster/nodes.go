@@ -397,6 +397,14 @@ func (c *Cluster) Reboot(ctx context.Context, node string) error {
 	return c.talos.Reboot(cctx)
 }
 
+// Shutdown powers a node off. Talos cordons and drains it first.
+func (c *Cluster) Shutdown(ctx context.Context, node string) error {
+	cctx, cancel := nodeCtx(ctx, node, 30*time.Second)
+	defer cancel()
+
+	return c.talos.Shutdown(cctx)
+}
+
 // BootTime returns the node boot time (unix seconds).
 func (c *Cluster) BootTime(ctx context.Context, node string) (int64, error) {
 	cctx, cancel := nodeCtx(ctx, node, 6*time.Second)
