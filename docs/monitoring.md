@@ -47,6 +47,7 @@ Buttons at the top:
 
 - **Upgrade** – opens [Upgrades](upgrades.md) with only this node selected.
 - **Reboot** – type the node name to confirm. The reboot runs as a [job](jobs.md) that waits up to 20 minutes for the node to come back. Pods on the node are interrupted; on a control plane node make sure etcd keeps quorum without it.
+- **Shut down** – type the node name to confirm. Talos cordons and drains the node and powers it off; the [job](jobs.md) finishes once the Talos API stops answering (up to 15 minutes). The node stays off until it is powered on again outside this UI.
 
 ## Workloads
 
