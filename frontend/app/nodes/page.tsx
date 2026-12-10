@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { api, type Node } from "@/lib/api";
 import { usePoll } from "@/lib/hooks";
 import { ErrorBox, Loading, PageHead, RefreshButton } from "@/components/ui";
@@ -12,6 +13,9 @@ export default function NodesPage() {
     <>
       <PageHead title="Nodes" subtitle="Kubernetes and Talos state for every machine">
         <RefreshButton onClick={nodes.refresh} lastUpdated={nodes.lastUpdated} />
+        <Link className="btn" href="/add-node/">
+          Add node
+        </Link>
       </PageHead>
       <ErrorBox error={nodes.error} />
       {nodes.loading && !nodes.data ? <Loading /> : null}

@@ -187,6 +187,24 @@ export interface NodeDetail {
   configError?: string;
 }
 
+export interface MaintenanceInfo {
+  ip: string;
+  talosVersion?: string;
+  arch?: string;
+  secureBoot?: boolean;
+  links: { name: string; mac: string; up: boolean; driver?: string }[];
+  disks: {
+    devPath: string;
+    size: number;
+    model?: string;
+    serial?: string;
+    transport?: string;
+    rotational: boolean;
+    readonly: boolean;
+  }[];
+  errors: string[];
+}
+
 export interface RemovalCheck {
   node: Node;
   blockers: string[];
