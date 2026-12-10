@@ -22,6 +22,9 @@ type Release struct {
 	Prerelease  bool      `json:"prerelease"`
 	// DefaultKubernetes is the Kubernetes version bundled with a Talos release, if found in the notes.
 	DefaultKubernetes string `json:"defaultKubernetes,omitempty"`
+	// Notes is the release body (Markdown), kept for Talos only. Served by its own
+	// endpoint because the bodies add up to hundreds of KB per release list.
+	Notes string `json:"-"`
 }
 
 // Info is the cached result.
@@ -140,6 +143,8 @@ func (c *Checker) fetch(ctx context.Context, repo string) ([]Release, error) {
 			if m := k8sInNotes.FindStringSubmatch(r.Body); m != nil {
 				rel.DefaultKubernetes = "v" + m[1]
 			}
+
+			rel.Notes = r.Body
 		}
 
 		out = append(out, rel)
@@ -148,6 +153,17 @@ func (c *Checker) fetch(ctx context.Context, repo string) ([]Release, error) {
 	sort.Slice(out, func(i, j int) bool { return Compare(out[i].Version, out[j].Version) > 0 })
 
 	return out, nil
+}
+
+// Find returns the release with the given version, or nil.
+func Find(rs []Release, version string) *Release {
+	for i := range rs {
+		if rs[i].Version == version {
+			return &rs[i]
+		}
+	}
+
+	return nil
 }
 
 // Latest returns the newest stable release, or nil.

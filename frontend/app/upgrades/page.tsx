@@ -5,6 +5,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { api, type Job, type UpgradeInfo } from "@/lib/api";
 import { usePoll } from "@/lib/hooks";
 import { ago, dateTime } from "@/lib/format";
+import { ReleaseNotes } from "@/components/ReleaseNotes";
 import { Confirm, ErrorBox, Loading, PageHead, RefreshButton, RoleBadge } from "@/components/ui";
 
 export default function UpgradesPage() {
@@ -52,6 +53,7 @@ function Upgrades() {
   const [copied, setCopied] = useState(false);
   const [k8sPick, setK8sPick] = useState("");
   const [k8sConfirm, setK8sConfirm] = useState<"dry" | "real" | null>(null);
+  const [notesOpen, setNotesOpen] = useState(false);
 
   // Initialise selection + version once data arrives.
   useEffect(() => {
@@ -172,6 +174,38 @@ function Upgrades() {
                 </select>
               </div>
             </div>
+            {targetRelease ? (
+              <div className="card-body" style={{ borderBottom: "1px solid var(--border)" }}>
+                <details className="release-notes" onToggle={(e) => setNotesOpen(e.currentTarget.open)}>
+                  <summary>
+                    Release notes for {targetRelease.version}
+                    {targetRelease.version === d.recommendedTalos?.version ? (
+                      <span className="badge accent">recommended</span>
+                    ) : null}
+                    {targetRelease.prerelease ? <span className="badge warn">pre-release</span> : null}
+                    <span className="faint small" style={{ fontWeight: 400 }}>
+                      released {ago(targetRelease.publishedAt)}
+                    </span>
+                    <span className="spacer" />
+                    <a
+                      href={targetRelease.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="small"
+                      style={{ fontWeight: 400 }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      Open on GitHub ↗
+                    </a>
+                  </summary>
+                  {notesOpen ? (
+                    <div className="notes-scroll">
+                      <ReleaseNotes version={targetRelease.version} />
+                    </div>
+                  ) : null}
+                </details>
+              </div>
+            ) : null}
             <div className="table-wrap">
               <table>
                 <thead>
