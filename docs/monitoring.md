@@ -48,6 +48,15 @@ Buttons at the top:
 - **Upgrade** – opens [Upgrades](upgrades.md) with only this node selected.
 - **Reboot** – type the node name to confirm. The reboot runs as a [job](jobs.md) that waits up to 20 minutes for the node to come back. Pods on the node are interrupted; on a control plane node make sure etcd keeps quorum without it.
 - **Shut down** – type the node name to confirm. Talos cordons and drains the node and powers it off; the [job](jobs.md) finishes once the Talos API stops answering (up to 15 minutes). The node stays off until it is powered on again outside this UI.
+- **Remove…** – takes the node out of the cluster for good. The dialog first checks whether removal is safe and lists what blocks it or what to be aware of (see below). Choose what the machine does afterwards and type the node name to confirm. The [job](jobs.md):
+  1. Resets the node gracefully: Talos cordons and drains it and, on a control plane, removes it from etcd.
+  2. **Wipes every disk in the machine**, including data disks (e.g. Longhorn or Ceph). This can't be undone.
+  3. Waits until the node has left etcd (control planes, up to 20 minutes) and its Talos API stops answering (up to 20 minutes).
+  4. Deletes the Kubernetes node object.
+
+  **Reboot** restarts the machine afterwards; since its system disk is wiped it only comes back (in maintenance mode, ready to be added again) if it has other boot media such as an ISO, USB stick or PXE. **Power off** leaves it off.
+
+  Removal is refused when the node doesn't answer the Talos API, when it is the last etcd member, when another etcd member is unhealthy or etcd has alarms, when the Kubernetes API endpoint points at the node, or when it is the app's only Talos endpoint. You are warned when etcd loses fault tolerance (e.g. 3 → 2 control planes), when it is the last worker, when other nodes are not Ready, and when the node is one of the app's Talos endpoints (remove it in Settings afterwards).
 
 ## Workloads
 
