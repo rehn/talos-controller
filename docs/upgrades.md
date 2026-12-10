@@ -7,6 +7,7 @@ The **Upgrades** page shows what you run, what is available, and performs rollin
 - **Talos running / Latest Talos** – the latest release comes from GitHub (checked at most once per hour; **Refresh** forces a check).
 - **Kubernetes running / Latest Kubernetes** – the API server version and the latest upstream release.
 - **Recent Talos releases** – with the Kubernetes version each Talos release ships with.
+- **Release notes** – expand *Release notes for vX.Y.Z* above the node list to read the notes of the selected target version, rendered from GitHub. They are fetched only when you open them.
 
 ### Recommended version
 

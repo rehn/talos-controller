@@ -695,6 +695,38 @@ func (s *Server) handleUpgrades(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, info)
 }
 
+type releaseNotes struct {
+	Version     string    `json:"version"`
+	URL         string    `json:"url"`
+	PublishedAt time.Time `json:"publishedAt"`
+	Notes       string    `json:"notes"`
+}
+
+func (s *Server) handleReleaseNotes(w http.ResponseWriter, r *http.Request) {
+	version := r.URL.Query().Get("version")
+
+	ctx, cancel := reqCtx(r, 30*time.Second)
+	defer cancel()
+
+	info := s.releases.Get(ctx, false)
+
+	rel := releases.Find(info.Talos, version)
+	if rel == nil && info.Error != "" {
+		// Without this a failed GitHub fetch would look like an unknown version.
+		writeError(w, http.StatusBadGateway, errors.New(info.Error))
+
+		return
+	}
+
+	if rel == nil {
+		writeError(w, http.StatusNotFound, fmt.Errorf("no Talos release %q", version))
+
+		return
+	}
+
+	writeJSON(w, http.StatusOK, releaseNotes{Version: rel.Version, URL: rel.URL, PublishedAt: rel.PublishedAt, Notes: rel.Notes})
+}
+
 func limitReleases(rs []releases.Release, n int) []releases.Release {
 	out := []releases.Release{}
 

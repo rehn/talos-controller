@@ -100,6 +100,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /api/config/rollout", s.handleRollout)
 	api.HandleFunc("GET /api/drift", s.handleDrift)
 	api.HandleFunc("GET /api/upgrades", s.handleUpgrades)
+	api.HandleFunc("GET /api/upgrades/release-notes", s.handleReleaseNotes)
 	api.HandleFunc("POST /api/upgrades/talos", s.handleTalosUpgrade)
 	api.HandleFunc("POST /api/upgrades/kubernetes", s.handleKubernetesUpgrade)
 	api.HandleFunc("GET /api/jobs", s.handleJobs)

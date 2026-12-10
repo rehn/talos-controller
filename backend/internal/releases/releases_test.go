@@ -26,3 +26,13 @@ func TestK8sInNotes(t *testing.T) {
 		t.Fatalf("got %v", m)
 	}
 }
+
+func TestFind(t *testing.T) {
+	rs := []Release{{Version: "v1.14.8", Notes: "a"}, {Version: "v1.13.13", Notes: "b"}}
+	if r := Find(rs, "v1.13.13"); r == nil || r.Notes != "b" {
+		t.Fatalf("got %v", r)
+	}
+	if r := Find(rs, "v9.9.9"); r != nil {
+		t.Fatalf("got %v, want nil", r)
+	}
+}

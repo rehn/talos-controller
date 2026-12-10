@@ -205,6 +205,13 @@ export interface Release {
   defaultKubernetes?: string;
 }
 
+export interface ReleaseNotes {
+  version: string;
+  url: string;
+  publishedAt: string;
+  notes: string;
+}
+
 export interface UpgradeNode {
   name: string;
   ip: string;
