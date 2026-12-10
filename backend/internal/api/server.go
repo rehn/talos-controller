@@ -78,6 +78,8 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/nodes/{node}/config", s.handleConfig)
 	api.HandleFunc("POST /api/nodes/{node}/reboot", s.handleReboot)
 	api.HandleFunc("POST /api/nodes/{node}/shutdown", s.handleShutdown)
+	api.HandleFunc("GET /api/nodes/{node}/removal", s.handleRemovalCheck)
+	api.HandleFunc("POST /api/nodes/{node}/remove", s.handleRemoveNode)
 	api.HandleFunc("GET /api/etcd", s.handleEtcd)
 	api.HandleFunc("GET /api/workloads", s.handleWorkloads)
 	api.HandleFunc("GET /api/k8s/namespaces", s.handleKubeNamespaces)

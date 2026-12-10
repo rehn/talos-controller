@@ -187,6 +187,12 @@ export interface NodeDetail {
   configError?: string;
 }
 
+export interface RemovalCheck {
+  node: Node;
+  blockers: string[];
+  warnings: string[];
+}
+
 export interface PatchResult {
   node: string;
   ok: boolean;

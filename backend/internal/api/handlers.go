@@ -433,6 +433,94 @@ func (s *Server) handleShutdown(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, job)
 }
 
+func (s *Server) handleRemovalCheck(w http.ResponseWriter, r *http.Request) {
+	c := s.cl(w)
+	if c == nil {
+		return
+	}
+
+	ctx, cancel := reqCtx(r, 30*time.Second)
+	defer cancel()
+
+	chk, err := c.CheckRemoval(ctx, r.PathValue("node"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+
+		return
+	}
+
+	writeJSON(w, http.StatusOK, chk)
+}
+
+func (s *Server) handleRemoveNode(w http.ResponseWriter, r *http.Request) {
+	c := s.cl(w)
+	if c == nil {
+		return
+	}
+
+	var body struct {
+		Confirm string `json:"confirm"`
+		Reboot  bool   `json:"reboot"`
+	}
+
+	if err := decode(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+
+		return
+	}
+
+	ctx, cancel := reqCtx(r, 30*time.Second)
+	defer cancel()
+
+	chk, err := c.CheckRemoval(ctx, r.PathValue("node"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+
+		return
+	}
+
+	node := chk.Node
+
+	if body.Confirm != node.Name {
+		writeError(w, http.StatusBadRequest, errors.New("type the node name to confirm"))
+
+		return
+	}
+
+	// Checked again here because the cluster may have changed since the dialog loaded.
+	if len(chk.Blockers) > 0 {
+		writeError(w, http.StatusConflict, errors.New("cannot remove "+node.Name+": "+strings.Join(chk.Blockers, "; ")))
+
+		return
+	}
+
+	job, err := s.jobs.Start("remove-node", "Remove "+node.Name, true, func(ctx context.Context, log func(string, ...any)) error {
+		for _, msg := range chk.Warnings {
+			log("warning: %s", msg)
+		}
+
+		if err := c.RemoveNode(ctx, node, body.Reboot, log); err != nil {
+			return err
+		}
+
+		log("✓ %s removed from the cluster", node.Name)
+
+		return nil
+	})
+	if err != nil {
+		code := http.StatusInternalServerError
+		if errors.Is(err, jobs.ErrBusy) {
+			code = http.StatusConflict
+		}
+
+		writeError(w, code, err)
+
+		return
+	}
+
+	writeJSON(w, http.StatusAccepted, job)
+}
+
 func (s *Server) handleEtcd(w http.ResponseWriter, r *http.Request) {
 	c := s.cl(w)
 	if c == nil {

@@ -12,7 +12,7 @@ Go backend, Next.js frontend, shipped as **one Docker image** that runs comforta
 | Area | What you get |
 |---|---|
 | **Dashboard** | Cluster status, node readiness, Talos/Kubernetes versions, etcd quorum, pod health and 8 health checks (Talos API reachability, node Ready, version skew, etcd, Talos services, memory pressure, disk usage, workloads) |
-| **Nodes** | CPU load, memory, uptime per node. Detail page with Talos services (restart), service logs, kernel log (dmesg), filesystem usage, installer image and redacted machine config. Reboot and shutdown with type-to-confirm |
+| **Nodes** | CPU load, memory, uptime per node. Detail page with Talos services (restart), service logs, kernel log (dmesg), filesystem usage, installer image and redacted machine config. Reboot and shutdown with type-to-confirm. **Remove a node** from the cluster (graceful reset, etcd leave, disk wipe, Kubernetes node deleted) with safety checks for etcd quorum and endpoints |
 | **Workloads** | Crash-looping / pending / failed / not-ready pods, deployments/statefulsets/daemonsets missing replicas, warning events from the last 2 h |
 | **Kubernetes** | Browser per namespace: pods with CPU/memory usage (metrics-server) and logs, deployments, services, Gateway API HTTPRoutes, ConfigMaps and Secrets (keys and sizes only, never values). With `K8S_WRITE=true`: delete, edit as YAML (deployments, services, ConfigMaps, HTTPRoutes), scale and restart deployments, and a shell into pods. Every write is audit-logged |
 | **etcd** | Members, leader, DB size, fault tolerance, alarms |

@@ -18,6 +18,7 @@ import {
   StatusDot,
 } from "@/components/ui";
 import { nodeStatus } from "@/components/NodeTable";
+import { RemoveNodeDialog } from "@/components/RemoveNode";
 
 type Tab = "overview" | "services" | "logs" | "dmesg" | "config";
 
@@ -37,6 +38,7 @@ function NodeView() {
   const [logService, setLogService] = useState(params.get("service") ?? "kubelet");
   const [rebootOpen, setRebootOpen] = useState(false);
   const [shutdownOpen, setShutdownOpen] = useState(false);
+  const [removeOpen, setRemoveOpen] = useState(false);
   const [restart, setRestart] = useState<string | null>(null);
 
   const detail = usePoll(() => api.get<NodeDetail>(`/nodes/${encodeURIComponent(name)}`), 15000, [name]);
@@ -70,6 +72,9 @@ function NodeView() {
         </button>
         <button className="btn btn-danger" disabled={!n?.reachable} onClick={() => setShutdownOpen(true)}>
           Shut down
+        </button>
+        <button className="btn btn-danger" disabled={!n?.reachable} onClick={() => setRemoveOpen(true)}>
+          Remove…
         </button>
       </PageHead>
 
@@ -196,6 +201,8 @@ function NodeView() {
           hand, Wake-on-LAN or the BMC). On a control plane node, make sure etcd keeps quorum without it.
         </p>
       </Confirm>
+
+      {removeOpen ? <RemoveNodeDialog name={name} onClose={() => setRemoveOpen(false)} /> : null}
 
       <Confirm
         open={restart !== null}

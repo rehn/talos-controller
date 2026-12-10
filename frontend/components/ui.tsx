@@ -107,6 +107,7 @@ export function Confirm({
   children,
   confirmLabel = "Confirm",
   danger = false,
+  disabled = false,
   typeToConfirm,
   onConfirm,
   onClose,
@@ -116,6 +117,7 @@ export function Confirm({
   children?: ReactNode;
   confirmLabel?: string;
   danger?: boolean;
+  disabled?: boolean;
   typeToConfirm?: string;
   onConfirm: (typed: string) => Promise<void> | void;
   onClose: () => void;
@@ -125,7 +127,7 @@ export function Confirm({
   const [err, setErr] = useState<string | null>(null);
 
   if (!open) return null;
-  const blocked = typeToConfirm !== undefined && typed !== typeToConfirm;
+  const blocked = disabled || (typeToConfirm !== undefined && typed !== typeToConfirm);
 
   return (
     <div className="modal-backdrop" onClick={() => !busy && onClose()}>
