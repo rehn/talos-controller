@@ -521,6 +521,25 @@ func (s *Server) handleRemoveNode(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, job)
 }
 
+func (s *Server) handleMaintenanceScan(w http.ResponseWriter, r *http.Request) {
+	c := s.cl(w)
+	if c == nil {
+		return
+	}
+
+	ctx, cancel := reqCtx(r, 30*time.Second)
+	defer cancel()
+
+	info, err := c.ScanMaintenance(ctx, strings.TrimSpace(r.URL.Query().Get("ip")))
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err)
+
+		return
+	}
+
+	writeJSON(w, http.StatusOK, info)
+}
+
 func (s *Server) handleEtcd(w http.ResponseWriter, r *http.Request) {
 	c := s.cl(w)
 	if c == nil {

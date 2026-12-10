@@ -58,6 +58,14 @@ Buttons at the top:
 
   Removal is refused when the node doesn't answer the Talos API, when it is the last etcd member, when another etcd member is unhealthy or etcd has alarms, when the Kubernetes API endpoint points at the node, or when it is the app's only Talos endpoint. You are warned when etcd loses fault tolerance (e.g. 3 → 2 control planes), when it is the last worker, when other nodes are not Ready, and when the node is one of the app's Talos endpoints (remove it in Settings afterwards).
 
+### Adding a node
+
+**Add node** on the Nodes page scans a machine that has booted Talos without a config (ISO, USB, PXE or a Raspberry Pi SD image) and waits in maintenance mode. Enter the IP shown on its console and click **Scan** to see its Talos version, architecture, Secure Boot state, network interfaces with MAC addresses and disks. Use the MAC address to add a DHCP reservation before the node is configured.
+
+Scanning only reads. Configuring the machine and joining it to the cluster is not available yet.
+
+Maintenance mode has no authentication and a self-signed certificate, so the app can't verify which machine answers on that IP. Only add nodes on a network you trust.
+
 ## Workloads
 
 Covers all namespaces:
