@@ -31,6 +31,12 @@ const ICONS: Record<string, ReactNode> = {
     </>
   ),
   jobs: <path d="M4 6h16M4 12h10M4 18h7" />,
+  alerts: (
+    <>
+      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+      <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+    </>
+  ),
   drift: (
     <>
       <circle cx="6" cy="6" r="2.5" />
@@ -55,6 +61,7 @@ const NAV = [
   { href: "/upgrades/", label: "Upgrades", icon: "upgrades" },
   { href: "/config/", label: "Config patches", icon: "config" },
   { href: "/drift/", label: "Config drift", icon: "drift" },
+  { href: "/alerts/", label: "Alerts", icon: "alerts" },
   { href: "/jobs/", label: "Jobs", icon: "jobs" },
   { href: "/settings/", label: "Settings", icon: "settings" },
 ];

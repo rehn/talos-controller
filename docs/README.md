@@ -12,6 +12,7 @@ How to install and use Talos Controller to supervise and maintain a Talos Linux 
 | [Upgrades](upgrades.md) | Rolling Talos upgrades, Kubernetes upgrades, choosing versions |
 | [Config patches](config-patches.md) | Patching machine config on roles or nodes, rolling apply |
 | [Config drift](config-drift.md) | Finding settings that differ between nodes of the same role |
+| [Alerts](alerts.md) | Notifications via ntfy and email when a node goes down or something else breaks |
 | [Jobs](jobs.md) | Following, cancelling and reviewing long-running operations |
 | [Troubleshooting](troubleshooting.md) | Common errors and how to fix them |
 

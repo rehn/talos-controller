@@ -205,6 +205,55 @@ export interface MaintenanceInfo {
   errors: string[];
 }
 
+export interface Alert {
+  key: string;
+  severity: "fail" | "warn";
+  title: string;
+  detail?: string;
+  node?: string;
+  since: string;
+  firedAt?: string;
+  resolvedAt?: string;
+  silenced?: boolean;
+}
+
+export interface AlertSilence {
+  id: string;
+  key?: string;
+  node?: string;
+  reason?: string;
+  createdAt: string;
+  until?: string;
+}
+
+export interface AlertStatus {
+  active: Alert[];
+  history: Alert[];
+  silences: AlertSilence[];
+  jobSilenced: string[];
+  lastRun?: string;
+  lastError?: string;
+  notifyError?: string;
+  undelivered: number;
+  delayMinutes: number;
+  channels: string[];
+}
+
+export interface AlertConfig {
+  delayMinutes: number;
+  appUrl: string;
+  ntfy: { url: string; tokenSet: boolean };
+  email: {
+    host: string;
+    port: number;
+    username: string;
+    passwordSet: boolean;
+    from: string;
+    to: string[];
+    tls: "starttls" | "tls" | "none" | "";
+  };
+}
+
 export interface RemovalCheck {
   node: Node;
   blockers: string[];

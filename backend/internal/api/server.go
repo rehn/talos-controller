@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lars/talos-controller/internal/alerts"
 	"github.com/lars/talos-controller/internal/auth"
 	"github.com/lars/talos-controller/internal/cluster"
 	"github.com/lars/talos-controller/internal/jobs"
@@ -29,6 +30,8 @@ type Server struct {
 	Talosctl *talosctl.Runner
 	// KubeWrite enables delete/edit/scale/restart/exec in the Kubernetes browser.
 	KubeWrite bool
+	// Alerts watches the cluster and notifies; nil disables the alert API.
+	Alerts *alerts.Manager
 
 	settings *settings.Store
 	auth     *auth.Auth
@@ -106,6 +109,12 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/upgrades/release-notes", s.handleReleaseNotes)
 	api.HandleFunc("POST /api/upgrades/talos", s.handleTalosUpgrade)
 	api.HandleFunc("POST /api/upgrades/kubernetes", s.handleKubernetesUpgrade)
+	api.HandleFunc("GET /api/alerts", s.handleAlerts)
+	api.HandleFunc("GET /api/alerts/config", s.handleAlertConfig)
+	api.HandleFunc("PUT /api/alerts/config", s.handleSaveAlertConfig)
+	api.HandleFunc("POST /api/alerts/test", s.handleAlertTest)
+	api.HandleFunc("POST /api/alerts/silences", s.handleAddSilence)
+	api.HandleFunc("DELETE /api/alerts/silences/{id}", s.handleDeleteSilence)
 	api.HandleFunc("GET /api/jobs", s.handleJobs)
 	api.HandleFunc("GET /api/jobs/{id}", s.handleJob)
 	api.HandleFunc("POST /api/jobs/{id}/cancel", s.handleJobCancel)
