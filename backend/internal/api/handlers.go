@@ -324,7 +324,7 @@ func (s *Server) handleReboot(w http.ResponseWriter, r *http.Request) {
 
 	node := *n
 
-	job, err := s.jobs.Start("reboot", "Reboot "+node.Name, false, func(ctx context.Context, log func(string, ...any)) error {
+	job, err := s.jobs.StartFor("reboot", "Reboot "+node.Name, false, []string{node.Name}, func(ctx context.Context, log func(string, ...any)) error {
 		boot0, _ := c.BootTime(ctx, node.IP)
 
 		log("rebooting %s (%s)", node.Name, node.IP)
@@ -396,7 +396,7 @@ func (s *Server) handleShutdown(w http.ResponseWriter, r *http.Request) {
 
 	node := *n
 
-	job, err := s.jobs.Start("shutdown", "Shut down "+node.Name, false, func(ctx context.Context, log func(string, ...any)) error {
+	job, err := s.jobs.StartFor("shutdown", "Shut down "+node.Name, false, []string{node.Name}, func(ctx context.Context, log func(string, ...any)) error {
 		log("shutting down %s (%s)", node.Name, node.IP)
 
 		if err := c.Shutdown(ctx, node.IP); err != nil {
@@ -417,6 +417,13 @@ func (s *Server) handleShutdown(w http.ResponseWriter, r *http.Request) {
 
 			if _, err := c.BootTime(ctx, node.IP); err != nil {
 				log("node is down (Talos API no longer responding)")
+
+				// It was shut down on purpose, so stay quiet until it is back.
+				if s.Alerts != nil {
+					if _, err := s.Alerts.Silence("", node.Name, "shut down from the UI", 0); err == nil {
+						log("alerts for %s are silenced until it is healthy again", node.Name)
+					}
+				}
 
 				return nil
 			}
@@ -494,7 +501,7 @@ func (s *Server) handleRemoveNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	job, err := s.jobs.Start("remove-node", "Remove "+node.Name, true, func(ctx context.Context, log func(string, ...any)) error {
+	job, err := s.jobs.StartFor("remove-node", "Remove "+node.Name, true, []string{node.Name}, func(ctx context.Context, log func(string, ...any)) error {
 		for _, msg := range chk.Warnings {
 			log("warning: %s", msg)
 		}

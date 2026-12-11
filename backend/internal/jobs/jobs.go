@@ -42,6 +42,9 @@ type Job struct {
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
 	Log        []Line     `json:"log"`
 	Exclusive  bool       `json:"exclusive,omitempty"`
+	// Nodes are the nodes the job takes down on purpose, so alerts for them can
+	// be held back. An exclusive job without nodes may touch any node.
+	Nodes []string `json:"nodes,omitempty"`
 
 	cancel context.CancelFunc
 }
@@ -139,6 +142,11 @@ func (m *Manager) sortedLocked() []*Job {
 // Start launches fn in the background. Exclusive jobs (rolling upgrades and
 // rollouts) never run at the same time as another exclusive job.
 func (m *Manager) Start(kind, title string, exclusive bool, fn func(ctx context.Context, log func(string, ...any)) error) (*Job, error) {
+	return m.StartFor(kind, title, exclusive, nil, fn)
+}
+
+// StartFor is Start for a job that takes the given nodes down on purpose.
+func (m *Manager) StartFor(kind, title string, exclusive bool, nodes []string, fn func(ctx context.Context, log func(string, ...any)) error) (*Job, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -162,6 +170,7 @@ func (m *Manager) Start(kind, title string, exclusive bool, fn func(ctx context.
 		StartedAt: time.Now(),
 		Log:       []Line{},
 		Exclusive: exclusive,
+		Nodes:     nodes,
 		cancel:    cancel,
 	}
 	m.jobs[j.ID] = j
@@ -272,4 +281,20 @@ func (m *Manager) Running() int {
 	}
 
 	return n
+}
+
+// RunningJobs returns the running jobs, without their logs.
+func (m *Manager) RunningJobs() []Job {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	out := []Job{}
+
+	for _, j := range m.jobs {
+		if j.Status == StatusRunning {
+			out = append(out, Job{ID: j.ID, Kind: j.Kind, Title: j.Title, Status: j.Status, StartedAt: j.StartedAt, Exclusive: j.Exclusive, Nodes: j.Nodes})
+		}
+	}
+
+	return out
 }

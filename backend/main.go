@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/lars/talos-controller/internal/alerts"
 	"github.com/lars/talos-controller/internal/api"
 	"github.com/lars/talos-controller/internal/auth"
 	"github.com/lars/talos-controller/internal/config"
@@ -93,8 +94,13 @@ func run() error {
 	// (Settings); the app starts fine without one.
 	store := settings.New(cfg.DataDir, cfg.TalosConfigPath, cfg.KubeconfigPath)
 
-	srv := api.New(ctx, store, a, jobs.NewManager(cfg.DataDir), releases.New(cfg.GitHubToken), web)
+	jm := jobs.NewManager(cfg.DataDir)
+
+	srv := api.New(ctx, store, a, jm, releases.New(cfg.GitHubToken), web)
 	defer srv.Close()
+
+	srv.Alerts = alerts.New(cfg.DataDir, srv.AlertSource, jm)
+	go srv.Alerts.Run(ctx, time.Minute)
 
 	srv.Version = version
 	srv.Talosctl = talosctl.New(cfg.TalosctlPath)
