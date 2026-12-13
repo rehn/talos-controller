@@ -1,6 +1,6 @@
 # Alerts
 
-Talos Controller checks the cluster every minute in the background, also when nobody has the UI open, and notifies you through **ntfy** and/or **email** when something stays wrong, and again when it recovers.
+Talos Controller checks the cluster every minute in the background, also when nobody has the UI open, and notifies you through **push notifications**, **ntfy** and/or **email** when something stays wrong, and again when it recovers.
 
 ## What is alerted
 
@@ -43,7 +43,21 @@ On the **Alerts** page you can silence a single alert for 1 or 24 hours, and rem
 
 ## Setting up notifications
 
-Open **Alerts** in the sidebar and fill in **Notifications**. **Save and send test** saves and sends a test message to every configured channel. Until a channel is configured, alerts are only shown on the page.
+Open **Alerts** in the sidebar and turn on push notifications on your devices, and/or fill in **Notifications**. **Save and send test** saves and sends a test message to every configured channel. Until a channel is configured, alerts are only shown on the page.
+
+### Push notifications
+
+Talos Controller can send Web Push notifications straight to your phone or computer, without any app or service of your own. The push message goes from Talos Controller through Apple's, Google's or Mozilla's push service to the device, so **the phone gets alerts anywhere, without being able to reach Talos Controller**. It only needs to reach it to open the app when you tap a notification (e.g. on your home network or over VPN). Talos Controller itself needs outbound HTTPS to the internet.
+
+Requirements:
+
+- Talos Controller must be opened over **HTTPS with a certificate the device trusts**, e.g. behind a [reverse proxy](configuration.md#behind-a-reverse-proxy) with a Let's Encrypt certificate. Browsers don't allow push over plain HTTP or with a self-signed certificate. The certificate can come from a DNS challenge, so nothing has to be exposed to the internet.
+- **iPhone/iPad**: iOS 16.4 or later. Open the app in Safari, choose *Share → Add to Home Screen*, open it from the home screen and log in there. Push can only be turned on from the home screen app.
+- **Android, desktop**: works in Chrome, Edge and Firefox directly; installing the app is optional.
+
+On each device, open **Alerts** and tap **Enable on this device**. The device shows up in the list, where you can send a test or remove it. A device whose subscription the push service no longer knows (the app was removed or notifications were turned off) is removed automatically.
+
+The notification for an alert is replaced by its *Resolved* notification. The keys Talos Controller signs push messages with are created on first start and stored in `DATA_DIR/alerts-push.json`; if that file is lost, every device has to enable notifications again.
 
 ### ntfy
 
@@ -61,7 +75,7 @@ Enter the SMTP server, encryption, username/password if the server needs them, t
 
 ### Links
 
-Set **App URL** (e.g. `http://talos-controller.lan:8080`) to get a link to the Alerts page in every notification.
+Set **App URL** (e.g. `http://talos-controller.lan:8080`) to get a link to the Alerts page in ntfy and email notifications. Push notifications always open the Alerts page.
 
 ## Limits
 

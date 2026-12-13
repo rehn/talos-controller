@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api, type Alert, type AlertConfig, type AlertStatus } from "@/lib/api";
+import { api, type Alert, type AlertConfig, type AlertStatus, type PushInfo } from "@/lib/api";
 import { usePoll } from "@/lib/hooks";
 import { ago, dateTime } from "@/lib/format";
+import { base64UrlToBytes, deviceName, pushUnsupportedReason } from "@/lib/push";
 import { ErrorBox, Loading, PageHead, RefreshButton, Spinner, StatusDot } from "@/components/ui";
 
 const SILENCE_CHOICES = [
@@ -49,8 +50,8 @@ export default function AlertsPage() {
           ) : null}
           {s.channels.length === 0 ? (
             <div className="warn-box" style={{ marginTop: 12 }}>
-              No notification channel is configured. Alerts are only shown on this page until you add ntfy or email
-              below.
+              No notification channel is configured. Alerts are only shown on this page until you add push, ntfy or
+              email below.
             </div>
           ) : null}
 
@@ -97,6 +98,8 @@ export default function AlertsPage() {
               </div>
             </div>
           ) : null}
+
+          <PushDevices onChanged={status.refresh} />
 
           <NotificationSettings onSaved={status.refresh} />
 
@@ -402,6 +405,177 @@ function NotificationSettings({ onSaved }: { onSaved: () => void }) {
             {busy === "save" ? <Spinner /> : null}
             Save
           </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+async function currentSubscription(): Promise<PushSubscription | null> {
+  const reg = await navigator.serviceWorker.getRegistration("/");
+  return reg ? reg.pushManager.getSubscription() : null;
+}
+
+function PushDevices({ onChanged }: { onChanged: () => void }) {
+  const info = usePoll(() => api.get<PushInfo>("/alerts/push"), 0);
+  const [reason, setReason] = useState<string | null>(null);
+  const [endpoint, setEndpoint] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    const ua = navigator.userAgent;
+    const r = pushUnsupportedReason({
+      secure: window.isSecureContext,
+      serviceWorker: "serviceWorker" in navigator,
+      pushManager: "PushManager" in window,
+      ios: /iPhone|iPad/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1),
+      standalone:
+        window.matchMedia("(display-mode: standalone)").matches ||
+        (navigator as Navigator & { standalone?: boolean }).standalone === true,
+    });
+    setReason(r);
+    if (!r) {
+      currentSubscription()
+        .then((sub) => setEndpoint(sub?.endpoint ?? null))
+        .catch(() => setEndpoint(null));
+    }
+  }, []);
+
+  const devices = info.data?.devices ?? [];
+  const thisDevice = devices.find((d) => d.endpoint === endpoint);
+
+  async function run(fn: () => Promise<string | void>) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const text = await fn();
+      if (text) setMsg({ ok: true, text });
+      await info.refresh();
+      onChanged();
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const enable = () =>
+    run(async () => {
+      if (!info.data) return;
+      // iOS only shows the prompt when it is the first thing a tap does.
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") {
+        throw new Error(
+          perm === "denied"
+            ? "Notifications are blocked for this app. Allow them in the browser or system settings and try again."
+            : "Notifications were not allowed.",
+        );
+      }
+      const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      // A subscription the server doesn't know may be signed with an old key.
+      if (sub && !devices.some((d) => d.endpoint === sub?.endpoint)) {
+        await sub.unsubscribe();
+        sub = null;
+      }
+      sub ??= await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: base64UrlToBytes(info.data.publicKey),
+      });
+      const j = sub.toJSON();
+      await api.post("/alerts/push/devices", {
+        endpoint: j.endpoint,
+        keys: { p256dh: j.keys?.p256dh ?? "", auth: j.keys?.auth ?? "" },
+        name: deviceName(navigator.userAgent),
+      });
+      setEndpoint(sub.endpoint);
+      return "Notifications are on for this device.";
+    });
+
+  const remove = (id: string) =>
+    run(async () => {
+      await api.del(`/alerts/push/devices/${id}`);
+      if (id === thisDevice?.id) {
+        const sub = await currentSubscription();
+        await sub?.unsubscribe();
+        setEndpoint(null);
+      }
+    });
+
+  const test = () =>
+    run(async () => {
+      const res = await api.post<Record<string, string>>("/alerts/test");
+      const failed = Object.entries(res).filter(([, e]) => e);
+      if (failed.length > 0) throw new Error(failed.map(([ch, e]) => `${ch}: ${e}`).join("; "));
+      return `Test sent via ${Object.keys(res).join(", ")}.`;
+    });
+
+  return (
+    <div className="card">
+      <div className="card-head">
+        <h2>Push notifications</h2>
+      </div>
+      <div className="card-body stack">
+        <ErrorBox error={info.error} />
+        {reason ? (
+          <p className="muted" style={{ margin: 0 }}>
+            {reason}
+          </p>
+        ) : thisDevice ? (
+          <p style={{ margin: 0 }}>This device ({thisDevice.name}) receives alerts.</p>
+        ) : (
+          <p className="muted" style={{ margin: 0 }}>
+            Get alerts on this device even when the app is closed. The phone doesn&apos;t need to reach this server to
+            receive them, only to open the app.
+          </p>
+        )}
+
+        {devices.length > 0 ? (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Device</th>
+                  <th>Added</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {devices.map((d) => (
+                  <tr key={d.id}>
+                    <td>
+                      {d.name}
+                      {d.id === thisDevice?.id ? <span className="muted"> (this device)</span> : null}
+                    </td>
+                    <td>{dateTime(d.createdAt)}</td>
+                    <td style={{ textAlign: "right" }}>
+                      <button className="btn" disabled={busy} onClick={() => remove(d.id)}>
+                        Remove
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+
+        {msg ? <div className={msg.ok ? "muted" : "err-box"}>{msg.text}</div> : null}
+
+        <div className="row" style={{ justifyContent: "flex-end" }}>
+          {devices.length > 0 ? (
+            <button className="btn" disabled={busy} onClick={test}>
+              Send test
+            </button>
+          ) : null}
+          {!reason && !thisDevice ? (
+            <button className="btn btn-primary" disabled={busy || !info.data} onClick={enable}>
+              {busy ? <Spinner /> : null}
+              Enable on this device
+            </button>
+          ) : null}
         </div>
       </div>
     </div>

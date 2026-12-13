@@ -22,6 +22,8 @@ type Message struct {
 	Body     string    `json:"body"`
 	Severity string    `json:"severity"` // fail, warn or resolved
 	Created  time.Time `json:"created"`
+	// Key is the alert's key, empty for test messages.
+	Key string `json:"key,omitempty"`
 	// Channels still to deliver to ("ntfy", "email").
 	Pending []string `json:"pending"`
 }
@@ -36,7 +38,7 @@ func firedMessage(cluster string, a Alert, appURL string) Message {
 
 	body += "Since " + a.Since.Local().Format("2006-01-02 15:04")
 
-	return Message{Title: prefix(cluster) + a.Title, Body: withLink(body, appURL), Severity: a.Severity}
+	return Message{Title: prefix(cluster) + a.Title, Body: withLink(body, appURL), Severity: a.Severity, Key: a.Key}
 }
 
 func resolvedMessage(cluster string, a Alert, appURL string) Message {
@@ -50,7 +52,7 @@ func resolvedMessage(cluster string, a Alert, appURL string) Message {
 		}
 	}
 
-	return Message{Title: prefix(cluster) + "Resolved: " + a.Title, Body: withLink("Was a problem for "+d+".", appURL), Severity: severityResolved}
+	return Message{Title: prefix(cluster) + "Resolved: " + a.Title, Body: withLink("Was a problem for "+d+".", appURL), Severity: severityResolved, Key: a.Key}
 }
 
 func prefix(cluster string) string {

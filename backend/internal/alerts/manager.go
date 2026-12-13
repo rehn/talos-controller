@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -65,6 +66,7 @@ type Manager struct {
 
 	cfgPath   string
 	statePath string
+	pushPath  string
 
 	// send delivers one message to one channel; replaced in tests.
 	send func(ctx context.Context, cfg Config, channel string, m Message) error
@@ -72,6 +74,7 @@ type Manager struct {
 	mu          sync.Mutex
 	cfg         Config
 	st          state
+	push        pushState
 	cluster     string
 	lastRun     time.Time
 	lastErr     string
@@ -86,9 +89,12 @@ func New(dataDir string, source Source, j Jobs) *Manager {
 		jobs:      j,
 		cfgPath:   filepath.Join(dataDir, "alerts-config.json"),
 		statePath: filepath.Join(dataDir, "alerts.json"),
-		send:      deliver,
+		pushPath:  filepath.Join(dataDir, "alerts-push.json"),
 		st:        state{Active: map[string]*Alert{}},
 	}
+
+	m.send = m.deliver
+	m.loadPush()
 
 	m.cfg, _ = Config{}.normalized()
 
@@ -112,15 +118,33 @@ func New(dataDir string, source Source, j Jobs) *Manager {
 	return m
 }
 
-func deliver(ctx context.Context, cfg Config, channel string, m Message) error {
-	switch channel {
-	case "ntfy":
-		return sendNtfy(ctx, cfg.Ntfy, cfg.AppURL, m)
-	case "email":
-		return sendEmail(ctx, cfg.Email, m)
+func (m *Manager) deliver(ctx context.Context, cfg Config, channel string, msg Message) error {
+	switch {
+	case channel == "ntfy":
+		return sendNtfy(ctx, cfg.Ntfy, cfg.AppURL, msg)
+	case channel == "email":
+		return sendEmail(ctx, cfg.Email, msg)
+	case strings.HasPrefix(channel, pushPrefix):
+		return m.deliverPush(ctx, cfg, strings.TrimPrefix(channel, pushPrefix), msg)
 	default:
 		return errors.New("unknown channel " + channel)
 	}
+}
+
+// targetsLocked lists where a new message goes: the configured channels and
+// every push device.
+func (m *Manager) targetsLocked() []string {
+	return append(m.cfg.channels(), m.pushTargetsLocked()...)
+}
+
+// channelNamesLocked is targetsLocked for people: push devices count once.
+func (m *Manager) channelNamesLocked() []string {
+	out := m.cfg.channels()
+	if len(m.push.Devices) > 0 {
+		out = append(out, "push")
+	}
+
+	return out
 }
 
 func (c Config) channels() []string {
@@ -209,7 +233,7 @@ func (m *Manager) Tick(ctx context.Context, now time.Time) {
 		m.jobSilenced = []string{"*"}
 	}
 
-	channels := m.cfg.channels()
+	channels := m.targetsLocked()
 
 	for _, a := range fired {
 		m.queue(firedMessage(m.cluster, a, m.cfg.AppURL), channels, now)
@@ -340,6 +364,13 @@ func (m *Manager) flush(ctx context.Context, now time.Time) {
 
 			cancel()
 
+			if errors.Is(err, errPushGone) {
+				slog.Info("removing push device that is no longer subscribed", "channel", ch)
+				m.RemoveDevice(strings.TrimPrefix(ch, pushPrefix))
+
+				continue
+			}
+
 			if err != nil {
 				slog.Warn("alert notification failed", "channel", ch, "err", err)
 				lastErr = err
@@ -396,7 +427,7 @@ func (m *Manager) Status() Status {
 	st := Status{
 		Active: []Alert{}, History: append([]Alert{}, m.st.History...), Silences: append([]Silence{}, m.st.Silences...),
 		JobSilenced: append([]string{}, m.jobSilenced...), LastRun: m.lastRun, LastError: m.lastErr,
-		NotifyError: m.notifyErr, Undelivered: len(m.st.Outbox), DelayMinutes: m.cfg.DelayMinutes, Channels: m.cfg.channels(),
+		NotifyError: m.notifyErr, Undelivered: len(m.st.Outbox), DelayMinutes: m.cfg.DelayMinutes, Channels: m.channelNamesLocked(),
 	}
 
 	for _, a := range m.st.Active {
@@ -449,6 +480,13 @@ func (m *Manager) Test(ctx context.Context) map[string]string {
 	m.mu.Lock()
 	cfg := m.cfg
 	name := m.cluster
+	targets := m.targetsLocked()
+	devices := map[string]string{}
+
+	for _, d := range m.push.Devices {
+		devices[pushPrefix+d.ID] = d.Name
+	}
+
 	m.mu.Unlock()
 
 	msg := Message{
@@ -458,15 +496,24 @@ func (m *Manager) Test(ctx context.Context) map[string]string {
 
 	out := map[string]string{}
 
-	for _, ch := range cfg.channels() {
+	for _, ch := range targets {
 		sctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		err := m.send(sctx, cfg, ch, msg)
 
 		cancel()
 
-		out[ch] = ""
+		label := ch
+		if name, ok := devices[ch]; ok {
+			label = "push to " + name
+		}
+
+		if errors.Is(err, errPushGone) {
+			m.RemoveDevice(strings.TrimPrefix(ch, pushPrefix))
+		}
+
+		out[label] = ""
 		if err != nil {
-			out[ch] = err.Error()
+			out[label] = err.Error()
 		}
 	}
 
