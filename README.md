@@ -19,7 +19,7 @@ Go backend, Next.js frontend, shipped as **one Docker image** that runs comforta
 | **Upgrades** | Latest Talos and Kubernetes releases from GitHub, a *recommended next* version (one minor at a time), and a **rolling Talos upgrade**: control planes first, one node at a time, preflight checks, waits for reboot + correct version + node Ready + etcd healthy before moving on. Each node keeps its own installer image (Image Factory schematic / extensions, Secure Boot), only the tag changes. When a node fails, the job log explains why (boot disk, Secure Boot state, kernel log) |
 | **Config patches** | Strategic-merge or JSON6902 patches against a whole role (all control planes / all workers / all nodes) or picked nodes. **Dry run with diff** is required, then a **rolling apply**: dry run on every target first (nothing is applied if one fails), then one node at a time, control planes first, waiting for reboot, node Ready and etcd health before the next |
 | **Config drift** | Compares the live, secret-redacted machine configs of nodes with the same role and highlights settings that differ from the majority. Per-node settings (hostname, addresses, install disk…) are hidden by default. One click turns an outlier into a prefilled patch for just that node |
-| **Alerts** | Background checks every minute: node down or NotReady, etcd, Talos services, disk, memory and workloads. Notifies via **ntfy** and **email** after a problem has lasted 2 minutes, and again when it is resolved. Automatically silent for nodes that a reboot, shutdown, upgrade or rollout takes down on purpose |
+| **Alerts** | Background checks every minute: node down or NotReady, etcd, Talos services, disk, memory and workloads. Notifies via **push notifications** (phone or desktop, no extra app), **ntfy** and **email** after a problem has lasted 2 minutes, and again when it is resolved. Automatically silent for nodes that a reboot, shutdown, upgrade or rollout takes down on purpose |
 | **Jobs** | Background jobs (upgrades, config rollouts, reboots, shutdowns) with live logs, cancel, and persisted history |
 | **Settings** | Upload/paste the talosconfig, pick a context, override endpoints and nodes, optional kubeconfig, test the connection. The app starts without any config and sends you here first |
 
@@ -42,7 +42,7 @@ backend/
   internal/cluster         Talos + Kubernetes logic: nodes, services, logs, etcd,
                            health checks, workloads, config patching, rolling upgrades
   internal/jobs            background jobs + log history (DATA_DIR/jobs.json)
-  internal/alerts          background health evaluation, ntfy/email notifications, silences
+  internal/alerts          background health evaluation, push/ntfy/email notifications, silences
   internal/releases        GitHub release checks (cached 1 h)
   internal/api             HTTP routes
 frontend/

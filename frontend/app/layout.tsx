@@ -6,6 +6,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Talos Controller",
   description: "Supervise and maintain a Talos Linux cluster",
+  appleWebApp: { capable: true, title: "Talos" },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

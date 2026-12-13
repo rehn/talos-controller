@@ -39,6 +39,7 @@ Everything Talos Controller stores lives in `DATA_DIR` (`/data` in the container
 | `settings.json` | Selected context, endpoint and node overrides |
 | `jobs.json` | History of the last 50 jobs |
 | `alerts-config.json` | Alert notification settings, including the ntfy token and SMTP password (mode 600) |
+| `alerts-push.json` | Web Push signing keys and the devices that receive push notifications (mode 600) |
 | `alerts.json` | Active alerts, the last 100 resolved alerts, silences and undelivered notifications |
 
 The directory must be writable by the container user. Either create it yourself before the first start and run the container with `user: "<uid>:<gid>"`, or leave `user` out and give it to the image's default user: `sudo chown 65532:65532 <data-dir>`.

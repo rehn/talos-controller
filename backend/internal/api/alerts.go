@@ -139,3 +139,47 @@ func (s *Server) handleDeleteSilence(w http.ResponseWriter, r *http.Request) {
 
 	w.WriteHeader(http.StatusNoContent)
 }
+
+func (s *Server) handlePushInfo(w http.ResponseWriter, _ *http.Request) {
+	if a := s.alertsOrError(w); a != nil {
+		writeJSON(w, http.StatusOK, a.PushInfo())
+	}
+}
+
+func (s *Server) handlePushSubscribe(w http.ResponseWriter, r *http.Request) {
+	a := s.alertsOrError(w)
+	if a == nil {
+		return
+	}
+
+	var sub alerts.PushSubscription
+	if err := decode(r, &sub); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+
+		return
+	}
+
+	d, err := a.Subscribe(sub)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+
+		return
+	}
+
+	writeJSON(w, http.StatusOK, d)
+}
+
+func (s *Server) handlePushRemove(w http.ResponseWriter, r *http.Request) {
+	a := s.alertsOrError(w)
+	if a == nil {
+		return
+	}
+
+	if !a.RemoveDevice(r.PathValue("id")) {
+		writeError(w, http.StatusNotFound, errors.New("no such device"))
+
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}

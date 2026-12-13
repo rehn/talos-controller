@@ -254,6 +254,18 @@ export interface AlertConfig {
   };
 }
 
+export interface PushDevice {
+  id: string;
+  name: string;
+  endpoint: string;
+  createdAt: string;
+}
+
+export interface PushInfo {
+  publicKey: string;
+  devices: PushDevice[];
+}
+
 export interface RemovalCheck {
   node: Node;
   blockers: string[];
