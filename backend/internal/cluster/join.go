@@ -2,6 +2,7 @@ package cluster
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"regexp"
@@ -11,8 +12,10 @@ import (
 	"time"
 
 	"github.com/cosi-project/runtime/pkg/safe"
+	machineapi "github.com/siderolabs/talos/pkg/machinery/api/machine"
 	"github.com/siderolabs/talos/pkg/machinery/cel"
 	"github.com/siderolabs/talos/pkg/machinery/cel/celenv"
+	"github.com/siderolabs/talos/pkg/machinery/client"
 	coreconfig "github.com/siderolabs/talos/pkg/machinery/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
@@ -257,8 +260,8 @@ func configChanges(before, after []byte) ([]ConfigChange, error) {
 
 // PlanJoin builds the config for a machine in maintenance mode from a worker
 // template and checks it against the machine. It returns the plan to show and
-// the full config, with secrets, to apply; the latter must never leave the
-// backend.
+// the full config, with secrets, to apply; the latter goes only to the machine,
+// never to the browser.
 func (c *Cluster) PlanJoin(ctx context.Context, req JoinRequest) (*JoinPlan, []byte, error) {
 	req.Hostname = strings.TrimSpace(req.Hostname)
 
@@ -427,4 +430,78 @@ func installImage(p coreconfig.Provider) string {
 	}
 
 	return ""
+}
+
+// joinTimeout covers installing to slow media such as SD cards, the reboot and
+// the kubelet registering.
+const joinTimeout = 30 * time.Minute
+
+// Join applies a planned config to the machine in maintenance mode and waits
+// until it has installed Talos, rebooted and joined the cluster as a Ready
+// node.
+func (c *Cluster) Join(ctx context.Context, plan *JoinPlan, cfg []byte, log Logger) error {
+	log("applying the config to %s: hostname %s, Talos installed on %s from %s", plan.IP, plan.Hostname, plan.Disk, plan.InstallImage)
+
+	for _, w := range plan.Warnings {
+		log("warning: %s", w)
+	}
+
+	actx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+
+	//nolint:gosec // maintenance mode only serves a self-signed certificate
+	mc, err := client.New(actx, client.WithEndpoints(plan.IP), client.WithTLSConfig(&tls.Config{InsecureSkipVerify: true}))
+	if err != nil {
+		return fmt.Errorf("connecting to %s: %w", plan.IP, err)
+	}
+	defer mc.Close() //nolint:errcheck
+
+	resp, err := mc.ApplyConfiguration(actx, &machineapi.ApplyConfigurationRequest{Data: cfg, Mode: machineapi.ApplyConfigurationRequest_AUTO})
+	if err != nil {
+		return fmt.Errorf("applying config: %w", maintenanceErr(plan.IP, err))
+	}
+
+	if len(resp.Messages) > 0 {
+		for _, w := range resp.Messages[0].Warnings {
+			log("warning: %s", w)
+		}
+	}
+
+	log("config accepted; the machine now installs Talos to %s and reboots, which takes a few minutes (longer on SD cards)", plan.Disk)
+	log("waiting for %s to join the cluster", plan.Hostname)
+
+	var joined *Node
+
+	err = waitFor(ctx, joinTimeout, 15*time.Second, func() (bool, string) {
+		nodes, err := c.kubeNodes(ctx)
+		if err != nil {
+			return false, "listing nodes: " + shortErr(err)
+		}
+
+		for i, n := range nodes {
+			if n.Name == plan.Hostname {
+				joined = &nodes[i]
+
+				return n.Ready, "registered in Kubernetes, waiting for Ready"
+			}
+		}
+
+		// The cluster's credentials only work once the installed system runs.
+		if _, err := c.TalosVersion(ctx, plan.IP); err == nil {
+			return false, "installed and running, waiting for the kubelet to register"
+		}
+
+		return false, "installing and rebooting"
+	}, log)
+	if err != nil {
+		return fmt.Errorf("%s did not join: %w", plan.Hostname, err)
+	}
+
+	log("✓ %s joined the cluster and is Ready", plan.Hostname)
+
+	if joined != nil && joined.IP != plan.IP {
+		log("note: %s now has IP %s, not %s; add a DHCP reservation if the address should stay fixed", plan.Hostname, joined.IP, plan.IP)
+	}
+
+	return nil
 }

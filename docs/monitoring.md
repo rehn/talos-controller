@@ -70,7 +70,7 @@ Then pick a **template worker**, a **hostname** and the **install disk**, and cl
 
 Both config styles are handled: `machine.install` and `machine.network.hostname`, and the Talos 1.12+/1.14 `HostnameConfig` and `UnattendedInstallConfig` documents. The preview lists every setting that differs from the template and shows the full config with secrets redacted. The template must be a worker with the same architecture as the new machine. Only workers can be added for now.
 
-Scanning and previewing only read. Applying the config and joining the node to the cluster is not available yet.
+Scanning and previewing only read. **Add *hostname* to the cluster** (type the hostname to confirm) rebuilds and rechecks the plan, sends the config to the machine and starts a job that follows it while it wipes the install disk, installs Talos, reboots, registers in Kubernetes and becomes Ready. This usually takes a few minutes, longer on SD cards; the job gives up after 30 minutes. If the node comes up with a different IP than the one you scanned, the job says so: add a DHCP reservation for its MAC address. Alerts for the new node are held back while the job runs.
 
 Maintenance mode has no authentication and a self-signed certificate, so the app can't verify which machine answers on that IP. Only add nodes on a network you trust.
 

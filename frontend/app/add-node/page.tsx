@@ -1,11 +1,12 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, type JoinPlan, type MaintenanceInfo, type Node } from "@/lib/api";
+import { api, type Job, type JoinPlan, type MaintenanceInfo, type Node } from "@/lib/api";
 import { bytes } from "@/lib/format";
 import { formatValue, prettyPath } from "@/lib/drift";
 import { usePoll } from "@/lib/hooks";
-import { ErrorBox, PageHead, Spinner } from "@/components/ui";
+import { Confirm, ErrorBox, PageHead, Spinner } from "@/components/ui";
 
 export default function AddNodePage() {
   const [ip, setIp] = useState("");
@@ -270,6 +271,9 @@ function Configure({ info }: { info: MaintenanceInfo }) {
 }
 
 function PlanView({ plan }: { plan: JoinPlan }) {
+  const router = useRouter();
+  const [confirming, setConfirming] = useState(false);
+
   return (
     <div className="card">
       <div className="card-head">
@@ -279,7 +283,8 @@ function PlanView({ plan }: { plan: JoinPlan }) {
       </div>
       <div className="card-body stack">
         <p className="muted" style={{ margin: 0 }}>
-          Nothing has been sent to the machine. Secrets are redacted here and never leave Talos Controller.
+          Nothing has been sent to the machine yet. Secrets are redacted here and only leave Talos Controller when the
+          config is sent to the machine.
         </p>
         <div>
           <div className="small muted">Installer image</div>
@@ -325,7 +330,42 @@ function PlanView({ plan }: { plan: JoinPlan }) {
           <summary>Full config</summary>
           <pre className="log">{plan.config}</pre>
         </details>
+        <div className="row" style={{ justifyContent: "flex-end", marginTop: 12 }}>
+          <button className="btn btn-primary" onClick={() => setConfirming(true)}>
+            Add {plan.hostname} to the cluster
+          </button>
+        </div>
       </div>
+
+      {confirming ? (
+        <Confirm
+          open
+          title={`Add ${plan.hostname} to the cluster?`}
+          danger
+          confirmLabel="Add node"
+          typeToConfirm={plan.hostname}
+          onClose={() => setConfirming(false)}
+          onConfirm={async (typed) => {
+            const job = await api.post<Job>("/maintenance/apply", {
+              ip: plan.ip,
+              template: plan.template,
+              hostname: plan.hostname,
+              disk: plan.disk,
+              confirm: typed,
+            });
+            router.push(`/jobs/?id=${job.id}`);
+          }}
+        >
+          <p>
+            The config is sent to {plan.ip}, which then <strong>wipes {plan.disk}</strong>, installs Talos, reboots and
+            joins the cluster as worker {plan.hostname}. A job follows it until the node is Ready.
+          </p>
+          <p className="muted">
+            Maintenance mode can&apos;t prove which machine answers on {plan.ip}, and the config contains the cluster
+            secrets. Only continue on a network you trust.
+          </p>
+        </Confirm>
+      ) : null}
     </div>
   );
 }

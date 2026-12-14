@@ -33,7 +33,7 @@ Mixed versions and cordoned nodes are shown on the dashboard but not alerted. Pr
 
 Alerts are held back automatically while a [job](jobs.md) takes nodes down on purpose:
 
-- **Reboot**, **shut down** and **remove node** silence the node they work on while the job runs.
+- **Reboot**, **shut down**, **add node** and **remove node** silence the node they work on while the job runs.
 - **Rolling Talos upgrades**, **config rollouts** and **Kubernetes upgrades** silence all alerts while they run.
 - A node that was **shut down** from the UI stays silenced until it is healthy again, since it is off on purpose.
 
