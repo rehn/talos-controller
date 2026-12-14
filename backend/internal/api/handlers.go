@@ -547,6 +547,34 @@ func (s *Server) handleMaintenanceScan(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, info)
 }
 
+// handleJoinPlan shows the config a machine in maintenance mode would get.
+// It changes nothing; the config with secrets stays in the backend.
+func (s *Server) handleJoinPlan(w http.ResponseWriter, r *http.Request) {
+	c := s.cl(w)
+	if c == nil {
+		return
+	}
+
+	var req cluster.JoinRequest
+	if err := decode(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+
+		return
+	}
+
+	ctx, cancel := reqCtx(r, 60*time.Second)
+	defer cancel()
+
+	plan, _, err := c.PlanJoin(ctx, req)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+
+		return
+	}
+
+	writeJSON(w, http.StatusOK, plan)
+}
+
 func (s *Server) handleEtcd(w http.ResponseWriter, r *http.Request) {
 	c := s.cl(w)
 	if c == nil {

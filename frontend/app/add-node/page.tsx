@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { api, type MaintenanceInfo } from "@/lib/api";
+import { useEffect, useState } from "react";
+import { api, type JoinPlan, type MaintenanceInfo, type Node } from "@/lib/api";
 import { bytes } from "@/lib/format";
+import { formatValue, prettyPath } from "@/lib/drift";
+import { usePoll } from "@/lib/hooks";
 import { ErrorBox, PageHead, Spinner } from "@/components/ui";
 
 export default function AddNodePage() {
@@ -55,7 +57,12 @@ export default function AddNodePage() {
         </div>
       </div>
 
-      {info ? <ScanResult info={info} /> : null}
+      {info ? (
+        <>
+          <ScanResult info={info} />
+          <Configure key={info.ip} info={info} />
+        </>
+      ) : null}
     </>
   );
 }
@@ -167,5 +174,158 @@ function ScanResult({ info }: { info: MaintenanceInfo }) {
         </div>
       </div>
     </>
+  );
+}
+
+function Configure({ info }: { info: MaintenanceInfo }) {
+  const nodes = usePoll(() => api.get<Node[]>("/nodes"), 0);
+  const workers = (nodes.data ?? []).filter((n) => n.role === "worker" && n.reachable);
+  const disks = info.disks.filter((d) => !d.readonly);
+  const [template, setTemplate] = useState("");
+  const [hostname, setHostname] = useState("");
+  const [disk, setDisk] = useState(disks[0]?.devPath ?? "");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [plan, setPlan] = useState<JoinPlan | null>(null);
+
+  // Default to a worker of the same architecture: its installer carries the
+  // right board overlay and extensions.
+  useEffect(() => {
+    if (template || workers.length === 0) return;
+    setTemplate((workers.find((n) => n.arch === info.arch) ?? workers[0]).name);
+  }, [template, workers, info.arch]);
+
+  async function preview() {
+    setBusy(true);
+    setErr(null);
+    setPlan(null);
+    try {
+      setPlan(await api.post<JoinPlan>("/maintenance/plan", { ip: info.ip, template, hostname: hostname.trim(), disk }));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="card">
+        <div className="card-head">
+          <h2>Configure as worker</h2>
+        </div>
+        <div className="card-body stack">
+          <p className="muted" style={{ margin: 0 }}>
+            The config is cloned from an existing worker: same cluster secrets, settings and installer image, with
+            this machine&apos;s hostname and install disk. Its network gets DHCP.
+          </p>
+          <div className="grid grid-2">
+            <label className="field">
+              Template worker
+              <select value={template} onChange={(e) => setTemplate(e.target.value)}>
+                {workers.map((n) => (
+                  <option key={n.name} value={n.name}>
+                    {n.name} ({n.arch}, Talos {n.talosVersion})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              Hostname
+              <input type="text" value={hostname} placeholder="worker-04" onChange={(e) => setHostname(e.target.value)} />
+            </label>
+            <label className="field">
+              Install disk (wiped)
+              <select value={disk} onChange={(e) => setDisk(e.target.value)}>
+                {disks.map((d) => (
+                  <option key={d.devPath} value={d.devPath}>
+                    {d.devPath} – {bytes(d.size)}
+                    {d.model ? ` ${d.model}` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {nodes.error ? <ErrorBox error={nodes.error} /> : null}
+          {nodes.data && workers.length === 0 ? (
+            <div className="warn-box">There is no reachable worker to use as template.</div>
+          ) : null}
+          <ErrorBox error={err} />
+          <div className="row" style={{ justifyContent: "flex-end" }}>
+            <button
+              className="btn btn-primary"
+              disabled={busy || !template || !hostname.trim() || !disk}
+              onClick={() => void preview()}
+            >
+              {busy ? <Spinner /> : null}
+              Preview config
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {plan ? <PlanView plan={plan} /> : null}
+    </>
+  );
+}
+
+function PlanView({ plan }: { plan: JoinPlan }) {
+  return (
+    <div className="card">
+      <div className="card-head">
+        <h2>
+          Config for {plan.hostname} (dry run)
+        </h2>
+      </div>
+      <div className="card-body stack">
+        <p className="muted" style={{ margin: 0 }}>
+          Nothing has been sent to the machine. Secrets are redacted here and never leave Talos Controller.
+        </p>
+        <div>
+          <div className="small muted">Installer image</div>
+          <div className="mono">{plan.installImage}</div>
+          <div className="small muted">{plan.imageReason}</div>
+        </div>
+        {plan.warnings.length > 0 ? (
+          <div className="warn-box">
+            {plan.warnings.map((w) => (
+              <div key={w}>{w}</div>
+            ))}
+          </div>
+        ) : null}
+        {plan.removed.length > 0 ? (
+          <p style={{ margin: 0 }}>
+            Left out from {plan.template} (its own network settings):{" "}
+            <span className="mono">{plan.removed.join(", ")}</span>
+          </p>
+        ) : null}
+      </div>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Setting</th>
+              <th>{plan.template}</th>
+              <th>{plan.hostname}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {plan.changes.map((c) => (
+              <tr key={c.path}>
+                <td className="mono">{prettyPath(c.path)}</td>
+                <td className="mono muted">{c.before !== undefined ? formatValue(c.before) : "not set"}</td>
+                <td className="mono">{c.after !== undefined ? formatValue(c.after) : "not set"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="card-body">
+        <details>
+          <summary>Full config</summary>
+          <pre className="log">{plan.config}</pre>
+        </details>
+      </div>
+    </div>
   );
 }

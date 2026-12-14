@@ -62,7 +62,15 @@ Buttons at the top:
 
 **Add node** on the Nodes page scans a machine that has booted Talos without a config (ISO, USB, PXE or a Raspberry Pi SD image) and waits in maintenance mode. Enter the IP shown on its console and click **Scan** to see its Talos version, architecture, Secure Boot state, network interfaces with MAC addresses and disks. Use the MAC address to add a DHCP reservation before the node is configured.
 
-Scanning only reads. Configuring the machine and joining it to the cluster is not available yet.
+Then pick a **template worker**, a **hostname** and the **install disk**, and click **Preview config**. The new config is cloned from the template's live config, so the node gets the same cluster secrets and settings without you keeping `worker.yaml` or a secrets bundle around:
+
+- **Changed:** hostname, install disk and installer image. The image uses the Image Factory schematic the template runs (same extensions and board overlay) at the cluster's Talos version, as a Secure Boot installer if the new machine boots with Secure Boot.
+- **Left out:** the template's own network settings (static interface addresses, `HostnameConfig`, `LinkConfig`, bonds, VLANs, VIPs and so on) and its `certSANs`. The new node gets its address over DHCP.
+- **Kept:** everything else, including volume documents. Those select disks by expression, so they are created on the new machine's matching disks; the preview points them out.
+
+Both config styles are handled: `machine.install` and `machine.network.hostname`, and the Talos 1.12+/1.14 `HostnameConfig` and `UnattendedInstallConfig` documents. The preview lists every setting that differs from the template and shows the full config with secrets redacted. The template must be a worker with the same architecture as the new machine. Only workers can be added for now.
+
+Scanning and previewing only read. Applying the config and joining the node to the cluster is not available yet.
 
 Maintenance mode has no authentication and a self-signed certificate, so the app can't verify which machine answers on that IP. Only add nodes on a network you trust.
 

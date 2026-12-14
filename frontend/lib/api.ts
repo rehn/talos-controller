@@ -205,6 +205,19 @@ export interface MaintenanceInfo {
   errors: string[];
 }
 
+export interface JoinPlan {
+  ip: string;
+  template: string;
+  hostname: string;
+  disk: string;
+  installImage: string;
+  imageReason: string;
+  config: string;
+  changes: { path: string; before?: string; after?: string }[];
+  removed: string[];
+  warnings: string[];
+}
+
 export interface Alert {
   key: string;
   severity: "fail" | "warn";
