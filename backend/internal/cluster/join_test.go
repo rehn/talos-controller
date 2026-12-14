@@ -214,3 +214,27 @@ func TestHostnameRe(t *testing.T) {
 		}
 	}
 }
+
+func TestInstallerRef(t *testing.T) {
+	repo := "factory.talos.dev/metal-installer/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+	if got, err := installerRef(repo, "v1.14.5"); err != nil || got != repo+":v1.14.5" {
+		t.Fatalf("got %q, %v", got, err)
+	}
+
+	if _, err := installerRef(repo, "v1.15.0-beta.1"); err != nil {
+		t.Errorf("pre-release rejected: %v", err)
+	}
+
+	// An unknown version used to produce "repo:", which the installer only
+	// rejected after wiping the disk.
+	for _, v := range []string{"", "1.14.5", "latest"} {
+		if _, err := installerRef(repo, v); err == nil {
+			t.Errorf("version %q accepted", v)
+		}
+	}
+
+	if _, err := installerRef("Factory.talos.dev/UPPER", "v1.14.5"); err == nil {
+		t.Error("invalid repository accepted")
+	}
+}
