@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/cosi-project/runtime/pkg/safe"
+	"github.com/google/go-containerregistry/pkg/name"
 	machineapi "github.com/siderolabs/talos/pkg/machinery/api/machine"
 	"github.com/siderolabs/talos/pkg/machinery/cel"
 	"github.com/siderolabs/talos/pkg/machinery/cel/celenv"
@@ -294,6 +295,12 @@ func (c *Cluster) PlanJoin(ctx context.Context, req JoinRequest) (*JoinPlan, []b
 		return nil, nil, errors.New("only workers can be added for now, pick a worker as template")
 	}
 
+	// The node list comes from Kubernetes, which doesn't know the Talos
+	// version; the installer tag and the version check need it.
+	if tmpl.TalosVersion, err = c.TalosVersion(ctx, tmpl.IP); err != nil {
+		return nil, nil, fmt.Errorf("reading the Talos version of %s: %w", tmpl.Name, err)
+	}
+
 	scan, err := c.ScanMaintenance(ctx, req.IP)
 	if err != nil {
 		return nil, nil, err
@@ -337,7 +344,10 @@ func (c *Cluster) PlanJoin(ctx context.Context, req JoinRequest) (*JoinPlan, []b
 		return nil, nil, fmt.Errorf("%s has no install image to copy", tmpl.Name)
 	}
 
-	plan.InstallImage = repo + ":" + tmpl.TalosVersion
+	if plan.InstallImage, err = installerRef(repo, tmpl.TalosVersion); err != nil {
+		return nil, nil, err
+	}
+
 	plan.ImageReason = "from " + tmpl.Name + ": " + reason
 
 	cfg, removed, err := buildJoinConfig(template, joinSpec{Hostname: req.Hostname, Disk: req.Disk, Image: plan.InstallImage})
@@ -407,6 +417,24 @@ func checkJoinMachine(scan *MaintenanceInfo, tmpl *Node, disk string, plan *Join
 	}
 
 	return nil
+}
+
+var talosVersionRe = regexp.MustCompile(`^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$`)
+
+// installerRef tags the installer repository with a Talos version. The
+// installer refuses references it can't parse only after the disk is wiped,
+// so the reference is checked here.
+func installerRef(repo, version string) (string, error) {
+	if !talosVersionRe.MatchString(version) {
+		return "", fmt.Errorf("cannot build the installer image: %q is not a Talos version", version)
+	}
+
+	ref := repo + ":" + version
+	if _, err := name.ParseReference(ref, name.StrictValidation); err != nil {
+		return "", fmt.Errorf("cannot build the installer image %q: %w", ref, err)
+	}
+
+	return ref, nil
 }
 
 // minor returns "v1.14" for "v1.14.5".
