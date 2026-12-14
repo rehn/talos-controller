@@ -85,6 +85,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /api/nodes/{node}/remove", s.handleRemoveNode)
 	api.HandleFunc("GET /api/maintenance", s.handleMaintenanceScan)
 	api.HandleFunc("POST /api/maintenance/plan", s.handleJoinPlan)
+	api.HandleFunc("POST /api/maintenance/apply", s.handleJoinApply)
 	api.HandleFunc("GET /api/etcd", s.handleEtcd)
 	api.HandleFunc("GET /api/workloads", s.handleWorkloads)
 	api.HandleFunc("GET /api/k8s/namespaces", s.handleKubeNamespaces)

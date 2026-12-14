@@ -575,6 +575,60 @@ func (s *Server) handleJoinPlan(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, plan)
 }
 
+// handleJoinApply configures a machine in maintenance mode as a new worker.
+// The plan is rebuilt here rather than taken from the browser, so what is
+// applied is exactly what the checks saw.
+func (s *Server) handleJoinApply(w http.ResponseWriter, r *http.Request) {
+	c := s.cl(w)
+	if c == nil {
+		return
+	}
+
+	var body struct {
+		cluster.JoinRequest
+
+		Confirm string `json:"confirm"`
+	}
+
+	if err := decode(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+
+		return
+	}
+
+	ctx, cancel := reqCtx(r, 60*time.Second)
+	defer cancel()
+
+	plan, cfg, err := c.PlanJoin(ctx, body.JoinRequest)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+
+		return
+	}
+
+	if body.Confirm != plan.Hostname {
+		writeError(w, http.StatusBadRequest, errors.New("type the hostname to confirm"))
+
+		return
+	}
+
+	job, err := s.jobs.StartFor("add-node", "Add "+plan.Hostname, true, []string{plan.Hostname}, func(ctx context.Context, log func(string, ...any)) error {
+		return c.Join(ctx, plan, cfg, log)
+	})
+	if err != nil {
+		code := http.StatusInternalServerError
+		if errors.Is(err, jobs.ErrBusy) {
+			code = http.StatusConflict
+		}
+
+		writeError(w, code, err)
+
+		return
+	}
+
+	writeJSON(w, http.StatusAccepted, job)
+}
+
 func (s *Server) handleEtcd(w http.ResponseWriter, r *http.Request) {
 	c := s.cl(w)
 	if c == nil {
