@@ -27,12 +27,20 @@ export function RemoveNodeDialog({ name, onClose }: { name: string; onClose: () 
         router.push(`/jobs/?id=${job.id}`);
       }}
     >
-      <p>
-        Talos cordons and drains the node
-        {c?.node.role === "controlplane" ? ", removes it from etcd" : ""}, then{" "}
-        <strong>wipes every disk in the machine</strong>, including data disks. Afterwards the Kubernetes node is
-        deleted. This cannot be undone.
-      </p>
+      {c?.forget ? (
+        <p>
+          The node is not answering, so the machine is left as it is: the app
+          {c.node.role === "controlplane" ? " removes its etcd member and" : ""} deletes the Kubernetes node, and its
+          pods are rescheduled on other nodes.
+        </p>
+      ) : (
+        <p>
+          Talos cordons and drains the node
+          {c?.node.role === "controlplane" ? ", removes it from etcd" : ""}, then{" "}
+          <strong>wipes every disk in the machine</strong>, including data disks. Afterwards the Kubernetes node is
+          deleted. This cannot be undone.
+        </p>
+      )}
 
       <ErrorBox error={check.error} />
       {!c && !check.error ? <Loading label="Checking whether the node can be removed…" /> : null}
@@ -58,7 +66,7 @@ export function RemoveNodeDialog({ name, onClose }: { name: string; onClose: () 
         </div>
       ) : null}
 
-      {c && c.blockers.length === 0 ? (
+      {c && c.blockers.length === 0 && !c.forget ? (
         <div className="field">
           <span>After the wipe</span>
           <label className="check">

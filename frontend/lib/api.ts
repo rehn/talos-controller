@@ -283,6 +283,7 @@ export interface RemovalCheck {
   node: Node;
   blockers: string[];
   warnings: string[];
+  forget: boolean;
 }
 
 export interface PatchResult {

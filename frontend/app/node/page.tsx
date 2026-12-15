@@ -73,7 +73,7 @@ function NodeView() {
         <button className="btn btn-danger" disabled={!n?.reachable} onClick={() => setShutdownOpen(true)}>
           Shut down
         </button>
-        <button className="btn btn-danger" disabled={!n?.reachable} onClick={() => setRemoveOpen(true)}>
+        <button className="btn btn-danger" disabled={!n} onClick={() => setRemoveOpen(true)}>
           Remove…
         </button>
       </PageHead>

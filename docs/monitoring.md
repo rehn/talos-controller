@@ -56,7 +56,9 @@ Buttons at the top:
 
   **Reboot** restarts the machine afterwards; since its system disk is wiped it only comes back (in maintenance mode, ready to be added again) if it has other boot media such as an ISO, USB stick or PXE. **Power off** leaves it off.
 
-  Removal is refused when the node doesn't answer the Talos API, when it is the last etcd member, when another etcd member is unhealthy or etcd has alarms, when the Kubernetes API endpoint points at the node, or when it is the app's only Talos endpoint. You are warned when etcd loses fault tolerance (e.g. 3 → 2 control planes), when it is the last worker, when other nodes are not Ready, and when the node is one of the app's Talos endpoints (remove it in Settings afterwards).
+  A node that doesn't answer the Talos API (dead, hung or with a broken config) can't be drained or wiped, so removal only cleans up after it: on a control plane the job removes its etcd member through another control plane, then it deletes the Kubernetes node object so its pods are rescheduled elsewhere. The machine itself is untouched. Keep it powered off, or wipe it or boot it into maintenance mode before it starts again; with its old config it would rejoin the cluster.
+
+  Removal is refused when it is the last etcd member, when another etcd member is unhealthy or etcd has alarms, when the Kubernetes API endpoint points at the node, or when it is the app's only Talos endpoint. You are warned when etcd loses fault tolerance (e.g. 3 → 2 control planes), when it is the last worker, when other nodes are not Ready, and when the node is one of the app's Talos endpoints (remove it in Settings afterwards).
 
 ### Adding a node
 
