@@ -506,7 +506,12 @@ func (s *Server) handleRemoveNode(w http.ResponseWriter, r *http.Request) {
 			log("warning: %s", msg)
 		}
 
-		if err := c.RemoveNode(ctx, node, body.Reboot, log); err != nil {
+		remove := func() error { return c.RemoveNode(ctx, node, body.Reboot, log) }
+		if chk.Forget {
+			remove = func() error { return c.ForgetNode(ctx, node, log) }
+		}
+
+		if err := remove(); err != nil {
 			return err
 		}
 

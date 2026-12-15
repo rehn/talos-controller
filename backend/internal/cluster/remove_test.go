@@ -51,8 +51,23 @@ func TestCheckRemovalUnreachable(t *testing.T) {
 	w := worker("w1", "10.0.1.1")
 	w.Reachable = false
 
-	if chk := checkRemoval(removalFacts{target: w}); !contains(chk.Blockers, "Talos API") {
+	chk := checkRemoval(removalFacts{target: w})
+	if len(chk.Blockers) != 0 || !chk.Forget || !contains(chk.Warnings, "only removed from Kubernetes.") {
 		t.Fatalf("got %+v", chk)
+	}
+
+	// A dead control plane is still subject to the etcd rules.
+	cp1, cp2 := cp("cp1", "10.0.0.1"), cp("cp2", "10.0.0.2")
+	cp1.Reachable = false
+
+	chk = checkRemoval(removalFacts{target: cp1, nodes: []Node{cp1, cp2}, etcd: members(false, true), talosEndpoints: []string{"10.0.0.2"}})
+	if len(chk.Blockers) != 0 || !chk.Forget || !contains(chk.Warnings, "Kubernetes and etcd") {
+		t.Fatalf("control plane: got %+v", chk)
+	}
+
+	chk = checkRemoval(removalFacts{target: cp1, nodes: []Node{cp1}, etcd: members(false), talosEndpoints: []string{"10.0.0.2"}})
+	if !contains(chk.Blockers, "last etcd member") {
+		t.Fatalf("last member: got %+v", chk)
 	}
 }
 

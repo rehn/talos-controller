@@ -19,6 +19,9 @@ type RemovalCheck struct {
 	Node     Node     `json:"node"`
 	Blockers []string `json:"blockers"`
 	Warnings []string `json:"warnings"`
+	// Forget means the node can't be reset, so removal only takes it out of
+	// Kubernetes and etcd and leaves the machine untouched.
+	Forget bool `json:"forget"`
 }
 
 // removalFacts is everything checkRemoval needs, gathered up front so the
@@ -37,7 +40,15 @@ func checkRemoval(f removalFacts) RemovalCheck {
 	isTarget := func(host string) bool { return host != "" && (host == t.IP || host == t.Name) }
 
 	if !t.Reachable {
-		chk.Blockers = append(chk.Blockers, "the node does not answer the Talos API, so it can't be reset")
+		chk.Forget = true
+
+		from := "Kubernetes"
+		if t.Role == RoleControlPlane {
+			from = "Kubernetes and etcd"
+		}
+
+		chk.Warnings = append(chk.Warnings, "the node does not answer the Talos API, so it can't be drained or wiped; it is only removed from "+from+
+			". Keep the machine off or wipe it before it boots again, otherwise it rejoins the cluster")
 	}
 
 	var notReady []string
@@ -222,19 +233,9 @@ func (c *Cluster) RemoveNode(ctx context.Context, n Node, reboot bool, log Logge
 	var otherCPs []Node
 
 	if n.Role == RoleControlPlane {
-		nodes, err := c.kubeNodes(ctx)
-		if err != nil {
-			return fmt.Errorf("listing control planes: %w", err)
-		}
-
-		for _, o := range nodes {
-			if o.Role == RoleControlPlane && o.Name != n.Name {
-				otherCPs = append(otherCPs, o)
-			}
-		}
-
-		if len(otherCPs) == 0 {
-			return errors.New("no other control plane to watch etcd from")
+		var err error
+		if otherCPs, err = c.otherControlPlanes(ctx, n); err != nil {
+			return err
 		}
 	}
 
@@ -260,12 +261,12 @@ func (c *Cluster) RemoveNode(ctx context.Context, n Node, reboot bool, log Logge
 		log("waiting for %s to leave etcd", n.Name)
 
 		if err := waitFor(ctx, 20*time.Minute, 10*time.Second, func() (bool, string) {
-			present, err := c.etcdHasMember(ctx, otherCPs, n)
+			m, err := c.findEtcdMember(ctx, otherCPs, n)
 			if err != nil {
 				return false, err.Error()
 			}
 
-			return !present, "still an etcd member"
+			return m == nil, "still an etcd member"
 		}, log); err != nil {
 			return fmt.Errorf("waiting for etcd leave: %w", err)
 		}
@@ -287,6 +288,37 @@ func (c *Cluster) RemoveNode(ctx context.Context, n Node, reboot bool, log Logge
 
 	log("✓ node is down")
 
+	return c.forgetNode(ctx, n, log)
+}
+
+// ForgetNode removes a node that no longer answers the Talos API: its etcd
+// member (control planes) and its Kubernetes Node object. The machine itself
+// is untouched.
+func (c *Cluster) ForgetNode(ctx context.Context, n Node, log Logger) error {
+	if n.Role == RoleControlPlane {
+		otherCPs, err := c.otherControlPlanes(ctx, n)
+		if err != nil {
+			return err
+		}
+
+		m, err := c.findEtcdMember(ctx, otherCPs, n)
+		if err != nil {
+			return fmt.Errorf("reading etcd members: %w", err)
+		}
+
+		if m == nil {
+			log("%s is not an etcd member", n.Name)
+		} else if err := c.removeEtcdMember(ctx, otherCPs, m.Id); err != nil {
+			return fmt.Errorf("removing etcd member %x: %w", m.Id, err)
+		} else {
+			log("✓ removed etcd member %x (%s)", m.Id, n.Name)
+		}
+	}
+
+	return c.forgetNode(ctx, n, log)
+}
+
+func (c *Cluster) forgetNode(ctx context.Context, n Node, log Logger) error {
 	if n.InKubernetes {
 		kc, err := c.Kube(ctx)
 		if err != nil {
@@ -310,7 +342,47 @@ func (c *Cluster) RemoveNode(ctx context.Context, n Node, reboot bool, log Logge
 	return nil
 }
 
-func (c *Cluster) etcdHasMember(ctx context.Context, from []Node, n Node) (bool, error) {
+func (c *Cluster) otherControlPlanes(ctx context.Context, n Node) ([]Node, error) {
+	nodes, err := c.kubeNodes(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("listing control planes: %w", err)
+	}
+
+	var out []Node
+
+	for _, o := range nodes {
+		if o.Role == RoleControlPlane && o.Name != n.Name {
+			out = append(out, o)
+		}
+	}
+
+	if len(out) == 0 {
+		return nil, errors.New("no other control plane to reach etcd through")
+	}
+
+	return out, nil
+}
+
+func (c *Cluster) removeEtcdMember(ctx context.Context, from []Node, id uint64) error {
+	var err error
+
+	for _, cp := range from {
+		cctx, cancel := nodeCtx(ctx, cp.IP, 15*time.Second)
+		err = c.talos.EtcdRemoveMemberByID(cctx, &machineapi.EtcdRemoveMemberByIDRequest{MemberId: id})
+
+		cancel()
+
+		if err == nil {
+			return nil
+		}
+	}
+
+	return err
+}
+
+// findEtcdMember returns n's etcd member as seen by the first control plane
+// in from that answers, or nil if n isn't a member.
+func (c *Cluster) findEtcdMember(ctx context.Context, from []Node, n Node) (*machineapi.EtcdMember, error) {
 	var lastErr error
 
 	for _, cp := range from {
@@ -329,16 +401,16 @@ func (c *Cluster) etcdHasMember(ctx context.Context, from []Node, n Node) (bool,
 
 		for _, m := range resp.Messages[0].Members {
 			if m.Hostname == n.Name {
-				return true, nil
+				return m, nil
 			}
 		}
 
-		return false, nil
+		return nil, nil
 	}
 
 	if lastErr == nil {
 		lastErr = errors.New("no control plane answered")
 	}
 
-	return false, lastErr
+	return nil, lastErr
 }
