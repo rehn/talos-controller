@@ -43,7 +43,7 @@ On the **Alerts** page you can silence a single alert for 1 or 24 hours, and rem
 
 ## Setting up notifications
 
-Open **Alerts** in the sidebar and turn on push notifications on your devices, and/or fill in **Notifications**. **Save and send test** saves and sends a test message to every configured channel. Until a channel is configured, alerts are only shown on the page.
+Open **Settings** in the sidebar and turn on push notifications on your devices, and/or fill in **Notifications**. **Save and send test** saves and sends a test message to every configured channel. Until a channel is configured, alerts are only shown on the page.
 
 ### Push notifications
 
@@ -55,7 +55,7 @@ Requirements:
 - **iPhone/iPad**: iOS 16.4 or later. Open the app in Safari, choose *Share → Add to Home Screen*, open it from the home screen and log in there. Push can only be turned on from the home screen app.
 - **Android, desktop**: works in Chrome, Edge and Firefox directly; installing the app is optional.
 
-On each device, open **Alerts** and tap **Enable on this device**. The device shows up in the list, where you can send a test or remove it. A device whose subscription the push service no longer knows (the app was removed or notifications were turned off) is removed automatically.
+On each device, open **Settings** and tap **Enable on this device**. The device shows up in the list, where you can send a test or remove it. A device whose subscription the push service no longer knows (the app was removed or notifications were turned off) is removed automatically.
 
 The notification for an alert is replaced by its *Resolved* notification. The keys Talos Controller signs push messages with are created on first start and stored in `DATA_DIR/alerts-push.json`; if that file is lost, every device has to enable notifications again.
 
