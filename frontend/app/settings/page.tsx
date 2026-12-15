@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { ChangeEvent, Suspense, useEffect, useState } from "react";
 import { api, type EndpointCheck, type Settings } from "@/lib/api";
 import { usePoll } from "@/lib/hooks";
+import { NotificationSettings, PushDevices } from "@/components/NotificationSettings";
 import { Confirm, ErrorBox, Loading, PageHead, Spinner, StatusBadge, StatusDot } from "@/components/ui";
 
 export default function SettingsPage() {
@@ -343,6 +344,10 @@ function SettingsView() {
               </div>
             </div>
           </div>
+
+          <PushDevices />
+
+          <NotificationSettings />
         </div>
       ) : null}
 
